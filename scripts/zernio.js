@@ -79,8 +79,12 @@ async function testar(accountId, foto) {
   const { createCanvas } = await import('@napi-rs/canvas');
 
   let entrada;
-  if (foto) entrada = fs.readFileSync(foto);
-  else {
+  if (foto) {
+    if (!fs.existsSync(foto) || !fs.statSync(foto).isFile()) {
+      throw new Error(`Foto não encontrada: ${foto}\nSe o caminho tiver espaços, use aspas e inclua a extensão (ex.: "C:\\pasta\\minha foto.jpg").`);
+    }
+    entrada = fs.readFileSync(foto);
+  } else {
     const c = createCanvas(1080, 1920);
     const ctx = c.getContext('2d');
     const g = ctx.createLinearGradient(0, 0, 1080, 1920);
