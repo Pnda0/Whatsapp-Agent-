@@ -15,7 +15,8 @@
     "store:add": "node scripts/store-add.js",
     "genkeys": "node scripts/genkeys.js",
     "test": "node --test \"tests/**/*.test.js\"",
-    "preview": "node scripts/preview.js"
+    "preview": "node scripts/preview.js",
+    "zernio": "node scripts/zernio.js"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.2.1",
