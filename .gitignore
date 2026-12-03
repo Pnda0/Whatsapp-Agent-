@@ -1,0 +1,20 @@
+node_modules/
+.env
+.env.*
+!.env.example
+
+# dados locais
+data/
+out/
+public/media/
+uploads/
+*.db
+*.db-shm
+*.db-wal
+
+# logos das lojas ficam fora do git (cada instalação cadastra as suas)
+assets/stores/*/
+!assets/stores/.gitkeep
+
+.DS_Store
+Thumbs.db
