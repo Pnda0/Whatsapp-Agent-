@@ -9,6 +9,15 @@ A Rose Confecções é o primeiro cliente, mas o sistema vai virar produto para 
 
 Siga o estilo do meu projeto promo-bot: Node.js modular, com uma pasta por responsabilidade, sem framework pesado.
 
+Decisões tomadas (dezembro de 2026; valem por cima do resto deste arquivo)
+- Publicação pelo Zernio (zernio.com), não direto pela Graph API da Meta. Motivo: dispensa conta de desenvolvedor e App Review na Meta, recebe a mídia por upload (presign), sem URL pública nossa, e agenda do lado dele (o story sai mesmo com o servidor desligado). O código de publicação fica atrás de uma interface (src/publish/) para dar para ligar a Graph API direto depois. Variável: ZERNIO_API_KEY.
+- O que muda nas etapas: a etapa 4 envia a mídia final ao Zernio (a pasta local fica só como cache/prévia, com limpeza de 48 h); a etapa 5 conecta a conta pelo fluxo de connect do Zernio; na etapa 6 o worker renderiza e envia com scheduledFor, e acompanha o status.
+- Servidor em casa, sem domínio por enquanto: HTTPS via Tailscale Funnel. Depois, domínio próprio com Cloudflare Tunnel.
+- Primeiro teste em uma conta de Instagram de teste (Profissional → Empresa), depois a da Rose.
+- Fuso dos agendamentos: America/Maceio. Datas em UTC no banco.
+- O gerador do navegador ainda não existe: o layout do cartão segue a especificação abaixo, e o mesmo código de desenho (src/render/layout.js) roda no servidor e na prévia do navegador.
+- Estilo: ESM, Node 22+, Express 5, testes com node --test, nomes em português.
+
 Objetivo do MVP
 A funcionária abre uma página web no celular, envia foto ou vídeo, preenche o cartão e escolhe "Postar agora" ou "Agendar" (data e hora).
 O servidor gera o story final em 1080×1920, com o cartão desenhado por cima da mídia.

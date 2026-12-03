@@ -9,13 +9,25 @@ Primeiro cliente: Rose Confecções (Lagarto/SE). O sistema é multi-loja desde 
 | Etapa | O que entrega | Status |
 |---|---|---|
 | 1 | Esqueleto: Express, config, SQLite, cadastro de loja | ✅ |
-| 2 | Render de foto (`card.js`, `image.js`, `npm run preview`) | — |
+| 2 | Render de foto (`card.js`, `image.js`, `npm run preview`) | ✅ |
 | 3 | Render de vídeo (ffmpeg) | — |
-| 4 | Armazenamento da mídia final + limpeza após 48 h | — |
-| 5 | Conexão com o Instagram e publicação de story | — |
+| 4 | Envio da mídia final ao Zernio + limpeza local após 48 h | — |
+| 5 | Conexão do Instagram (via Zernio) e publicação de story | — |
 | 6 | Fila, agendamento e limite diário | — |
 | 7 | Página da funcionária (PIN, envio, agendamento, status) | — |
 | 8 | Deploy (Docker com ffmpeg, HTTPS) | — |
+
+## Publicação: Zernio
+
+A publicação passa pelo [Zernio](https://zernio.com), não direto pela Graph API da Meta:
+
+- não precisa de conta de desenvolvedor nem de App Review na Meta (o Zernio usa o app aprovado dele);
+- a mídia é enviada por upload, então o servidor não precisa servir os arquivos numa URL pública;
+- o Zernio guarda o agendamento, e o story sai mesmo com o servidor desligado.
+
+O código de publicação fica atrás de uma interface, para dar para ligar a Graph API direto depois.
+
+**Limitação:** story publicado por API não tem figurinhas interativas (enquete, link etc.).
 
 ## Rodar localmente
 
@@ -36,7 +48,19 @@ curl http://localhost:3000/health
 # {"ok":true,"lojas":1}
 ```
 
-`npm test` roda os testes (cifragem, PIN, banco e fila).
+`npm test` roda os testes (cifragem, PIN, banco, fila e render).
+
+### Prévia do story
+
+```bash
+npm run preview                                         # 4 variações com uma foto de teste
+npm run preview -- --foto C:\fotos\vestido.jpg          # com uma foto sua
+npm run preview -- --foto vestido.jpg --dados cartao.json
+```
+
+Os arquivos saem em `out/`. O desenho do cartão fica em [src/render/layout.js](src/render/layout.js), e o mesmo arquivo vai rodar na prévia do navegador, para a prévia e o story final saírem iguais. Sem `assets/stores/<slug>/logo.png`, o logo vira as iniciais da loja.
+
+O deslocamento `px`/`py` (de −1 a 1) move a mídia: positivo empurra a foto para a direita/baixo.
 
 ### Cadastrar uma loja
 
@@ -64,7 +88,7 @@ O modelo está em [.env.example](.env.example). O servidor não sobe se faltar a
 | `SESSION_SECRET` | Assina o cookie de sessão da página |
 | `DATABASE_PATH` | Arquivo SQLite (padrão `./data/app.db`) |
 | `TZ_LOJAS` | Fuso usado nos agendamentos (padrão `America/Maceio`). O banco guarda as datas em UTC. |
-| `ZERNIO_API_KEY` / `META_APP_ID` / `META_APP_SECRET` | Publicação no Instagram (etapa 5) |
+| `ZERNIO_API_KEY` | Chave da API do Zernio (etapa 5). `META_APP_ID`/`META_APP_SECRET` ficam reservadas para a Graph API direta |
 
 ## Estrutura
 
@@ -73,10 +97,11 @@ src/
   server.js            Express e rotas
   config/              carrega e valida o .env
   db/                  conexão, migrations (SQL) e repositórios
+  render/              layout.js (desenho compartilhado), card.js (PNG do cartão), image.js (foto → JPG)
   lib/                 cifragem (AES-256-GCM, scrypt) e logger que esconde segredos
   web/                 página da funcionária
-scripts/               store:add, genkeys
-assets/fonts           DM Serif Display e Inter (.ttf)
+scripts/               store:add, genkeys, preview
+assets/fonts           DM Serif Display e Inter (.ttf, licença OFL)
 assets/stores/<slug>   logo de cada loja (fora do git)
 tests/                 node --test
 ```
