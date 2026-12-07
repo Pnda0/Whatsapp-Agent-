@@ -10,19 +10,23 @@ test('formata preço como no gerador', () => {
   assert.equal(formatarPreco('89,90'), 'R$ 89,90');
   assert.equal(formatarPreco('89.90'), 'R$ 89,90');
   assert.equal(formatarPreco('79.9'), 'R$ 79,90');
-  assert.equal(formatarPreco('1.200'), 'R$ 1.200');
-  assert.equal(formatarPreco('1.299,50'), 'R$ 1.299,50');
+  assert.equal(formatarPreco('1.200'), 'R$ 1200'); // o gerador não usa ponto de milhar
+  assert.equal(formatarPreco('1.299,50'), 'R$ 1299,50');
   assert.equal(formatarPreco('R$ 99'), 'R$ 99');
   assert.equal(formatarPreco(''), '');
   assert.equal(lerPreco('abc'), null);
 });
 
 test('normaliza cartão com padrões da loja', () => {
-  const d = normalizarCartao({ nome: 'X', zoom: 9, px: -3, acc: 'vinho' }, { cta: 'Chama no direct', pag: 'Pix' });
+  const d = normalizarCartao({ nome: 'X', zoom: 9, px: -3, acc: 'vinho', esc: 5 }, { cta: 'Chama no direct', pag: 'Pix' });
   assert.equal(d.zoom, 2.5);
   assert.equal(d.px, -1);
+  assert.equal(d.esc, 1.6);
   assert.equal(d.acc, '#7d2638');
   assert.equal(d.cta, 'Chama no direct');
+  assert.equal(normalizarCartao({}).esc, 1.2);
+  assert.equal(normalizarCartao({}).cta, ''); // o gerador não mostra botão por padrão
+  assert.equal(normalizarCartao({ pos: { x: 10, y: 'a' } }).pos, null);
   assert.equal(normalizarCartao({ cta: '' }, { cta: 'padrão' }).cta, '');
   assert.equal(ehPromocao(normalizarCartao({ tipo: 'Promoção' })), true);
   assert.equal(ehPromocao(normalizarCartao({ tipo: 'Novidade', antigo: '150' })), true);
@@ -42,8 +46,22 @@ test('cartão encolhe quando os blocos somem', async () => {
   const completo = await renderizarCartao({ nome: 'Vestido', cores: [{ n: 'Azul', c: '#00f' }], tams: ['M'], preco: '10' });
   const minimo = await renderizarCartao({ nome: 'Vestido', cta: '' });
   assert.ok(minimo.cartao.altura < completo.cartao.altura);
-  assert.equal(completo.cartao.y + completo.cartao.altura, H - 260);
-  assert.equal(minimo.cartao.y + minimo.cartao.altura, H - 260);
+  assert.ok(Math.abs(completo.cartao.topo + completo.cartao.altura - (H - 260)) < 0.01);
+  assert.ok(Math.abs(minimo.cartao.topo + minimo.cartao.altura - (H - 260)) < 0.01);
+});
+
+test('cartão arrastado respeita a posição e fica dentro da tela', async () => {
+  const { cartao } = await renderizarCartao({ nome: 'Vestido', pos: { x: 100, y: 400 } });
+  assert.equal(cartao.x, 100);
+  assert.equal(cartao.topo, 400);
+  const fora = await renderizarCartao({ nome: 'Vestido', pos: { x: 5000, y: 9000 } });
+  assert.ok(fora.cartao.x + fora.cartao.w <= W + 0.01);
+  assert.ok(fora.cartao.topo + fora.cartao.altura <= H + 0.01);
+});
+
+test('deslocamento igual ao gerador: px positivo mostra mais da direita', () => {
+  const q = enquadrar(2000, 1920, { px: 1 });
+  assert.ok(Math.abs(q.x + q.w - W) < 0.01); // borda direita da foto encostada na direita da tela
 });
 
 test('foto vira JPG 1080×1920', async () => {

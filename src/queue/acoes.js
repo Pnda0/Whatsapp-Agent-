@@ -16,22 +16,67 @@ export function tipoPelaExtensao(nome) {
   return { ext, tipo: TIPOS[ext] ?? null };
 }
 
-export function criarAcoes({ posts, stores, armazenamento, publicador, agora = () => Date.now() }) {
+export function criarAcoes({ posts, stores, armazenamento, publicador, gerarDerivados = null, log = null, agora = () => Date.now() }) {
+  function validarHorario(agendadoPara) {
+    if (!agendadoPara) return;
+    const t = Date.parse(agendadoPara);
+    if (Number.isNaN(t)) throw new ErroAcao('Data do agendamento inválida.');
+    if (t < agora() - 60_000) throw new ErroAcao('O horário do agendamento já passou.');
+    if (t > agora() + 60 * 24 * 3600_000) throw new ErroAcao('Dá para agendar até 60 dias à frente.');
+  }
+
+  const derivados = (rel) => [`${rel}.thumb.jpg`, `${rel}.prev.jpg`];
+
   return {
-    /** Cria um post na fila a partir de um arquivo já recebido (Buffer ou caminho temporário). */
-    criar({ storeId, origem, nomeArquivo, dadosCartao, agendadoPara = null }) {
+    /**
+     * Cria um post a partir de um arquivo já recebido (Buffer ou caminho temporário).
+     * status 'na_fila' publica (agora ou no horário); 'rascunho' entra na fila de fotos da página.
+     */
+    criar({ storeId, origem, nomeArquivo, dadosCartao = {}, agendadoPara = null, status = 'na_fila' }) {
       const loja = stores.porId(storeId);
       if (!loja) throw new ErroAcao('Loja não encontrada.', 404);
       const { ext, tipo } = tipoPelaExtensao(nomeArquivo);
-      if (!tipo) throw new ErroAcao('Formato não suportado. Envie foto (JPG, PNG) ou vídeo (MP4, MOV).');
-      if (agendadoPara && Date.parse(agendadoPara) < agora() - 60_000) {
-        throw new ErroAcao('O horário do agendamento já passou.');
-      }
-      if (agendadoPara && Date.parse(agendadoPara) > agora() + 60 * 24 * 3600_000) {
-        throw new ErroAcao('Dá para agendar até 60 dias à frente.');
-      }
+      if (!tipo) throw new ErroAcao(`${nomeArquivo}: formato não suportado. Envie foto (JPG, PNG) ou vídeo (MP4, MOV).`);
+      if (status !== 'rascunho') validarHorario(agendadoPara);
       const arquivoOriginal = armazenamento.salvar(origem, { loja: loja.slug, ext });
-      return posts.criar({ storeId, tipoMidia: tipo, arquivoOriginal, dadosCartao, status: 'na_fila', agendadoPara });
+      return posts.criar({ storeId, tipoMidia: tipo, arquivoOriginal, dadosCartao, status, agendadoPara: status === 'rascunho' ? null : agendadoPara });
+    },
+
+    /** Recebe uma foto/vídeo do envio em lote: vira rascunho com miniatura e prévia. */
+    async receber({ storeId, origem, nomeArquivo }) {
+      const post = this.criar({ storeId, origem, nomeArquivo, status: 'rascunho' });
+      if (gerarDerivados) {
+        try {
+          await gerarDerivados(armazenamento.absoluto(post.arquivo_original), post.tipo_midia);
+        } catch (e) {
+          // Sem miniatura a página usa o original; não impede o envio.
+          log?.warn('não gerei a miniatura', { post: post.id, erro: e.message });
+        }
+      }
+      return post;
+    },
+
+    salvarCartao(storeId, id, dadosCartao) {
+      if (!posts.salvarCartao(storeId, id, dadosCartao)) throw new ErroAcao('Este item já foi enviado ou removido.', 409);
+      return posts.porId(storeId, id);
+    },
+
+    /** Rascunho → fila de publicação (agora ou agendado). */
+    publicar(storeId, id, { dadosCartao, agendadoPara = null }) {
+      const post = posts.porId(storeId, id);
+      if (!post) throw new ErroAcao('Post não encontrado.', 404);
+      if (post.status !== 'rascunho') throw new ErroAcao('Este story já foi enviado.', 409);
+      validarHorario(agendadoPara);
+      if (!posts.enfileirar(storeId, id, dadosCartao, agendadoPara)) throw new ErroAcao('Este story já foi enviado.', 409);
+      return posts.porId(storeId, id);
+    },
+
+    /** Tira um rascunho da fila de fotos e apaga os arquivos. */
+    descartar(storeId, id) {
+      const post = posts.excluirRascunho(storeId, id);
+      if (!post) throw new ErroAcao('Item não encontrado.', 404);
+      for (const rel of [post.arquivo_original, ...derivados(post.arquivo_original)]) armazenamento.remover(rel);
+      return post;
     },
 
     async cancelar(storeId, id) {

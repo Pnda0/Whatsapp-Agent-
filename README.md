@@ -1,6 +1,6 @@
 # Stories automáticos para lojas
 
-A funcionária da loja envia uma foto ou um vídeo pelo celular, preenche o cartão da peça (nome, cores, tamanhos, preço) e toca em **Postar agora** ou **Agendar**. O servidor monta o story 1080×1920 com o cartão e o logo da loja e publica no Instagram.
+As funcionárias da loja jogam as fotos e os vídeos do dia numa fila só (por exemplo, 20 fotos e 5 vídeos de uma vez). Depois abrem um por um, preenchem o cartão da peça (nome, cores, tamanhos, preço) e escolhem **Postar agora**, **Agendar…** ou **Baixar story**. O servidor monta o story 1080×1920 com o cartão e o logo da loja e publica no Instagram.
 
 Primeiro cliente: Rose Confecções (Lagarto/SE). O sistema é multi-loja desde o início.
 
@@ -14,7 +14,7 @@ Primeiro cliente: Rose Confecções (Lagarto/SE). O sistema é multi-loja desde 
 | 4 | Envio da mídia final ao Zernio + limpeza local após 48 h | ✅ |
 | 5 | Conexão do Instagram (via Zernio) e publicação de story | ✅ (conexão pelo `npm run zernio`; pela página na etapa 7) |
 | 6 | Fila, agendamento e limite diário | ✅ |
-| 7 | Página da funcionária (PIN, envio, agendamento, status) | — |
+| 7 | Página da funcionária (PIN, fila de fotos, cartão, postar/agendar/baixar, status) | ✅ |
 | 8 | Deploy (Docker com ffmpeg, HTTPS) | — |
 
 ## Publicação: Zernio
@@ -60,7 +60,7 @@ npm run preview -- --video teste                       # vídeo de teste (barras
 npm run preview -- --video C:\videos\peca.mp4            # com um vídeo seu
 ```
 
-Os arquivos saem em `out/`. O desenho do cartão fica em [src/render/layout.js](src/render/layout.js), e o mesmo arquivo vai rodar na prévia do navegador, para a prévia e o story final saírem iguais. Sem `assets/stores/<slug>/logo.png`, o logo vira as iniciais da loja.
+Os arquivos saem em `out/`. O desenho do cartão fica em [src/render/layout.js](src/render/layout.js), portado do Gerador de Stories 2. O mesmo arquivo roda na prévia do navegador (servido em `/js/layout.js`), para a prévia e o story final saírem iguais. Sem `assets/stores/<slug>/logo.png`, o logo vira as iniciais da loja.
 
 O deslocamento `px`/`py` (de −1 a 1) move a mídia: positivo empurra a foto para a direita/baixo.
 
@@ -101,7 +101,8 @@ src/
   db/                  conexão, migrations (SQL) e repositórios
   render/              layout.js (desenho compartilhado), card.js (PNG do cartão), image.js (foto → JPG), video.js (vídeo → MP4)
   lib/                 cifragem (AES-256-GCM, scrypt) e logger que esconde segredos
-  web/                 página da funcionária
+  http/                sessão por PIN (cookie assinado) e rotas /api da página
+  web/                 página da funcionária (index.html, app.js, app.css)
 scripts/               store:add, genkeys, preview
 assets/fonts           DM Serif Display e Inter (.ttf, licença OFL)
 assets/stores/<slug>   logo de cada loja (fora do git)
@@ -114,6 +115,7 @@ tests/                 node --test
 - O token do Instagram é guardado cifrado com AES-256-GCM. A chave fica só no `.env`.
 - Os logs escondem tokens, chaves e PINs.
 - Todas as consultas de posts filtram pelo `store_id` da sessão, para uma loja nunca ver os posts de outra.
+- A sessão é um cookie `HttpOnly`, `SameSite=Lax` (e `Secure` atrás de HTTPS), assinado com `SESSION_SECRET`. Cinco PINs errados bloqueiam o IP por 15 minutos.
 
 ## Vídeo
 
@@ -145,7 +147,7 @@ O worker roda junto com o servidor (`npm run dev`) e olha a fila a cada 5 s.
 - **Servidor reiniciou no meio:** posts presos em `processando` por mais de 10 minutos voltam para a fila. A chave de idempotência evita story duplicado.
 - **Limpeza:** os arquivos em `data/media/` são apagados 48 h depois que o post termina. Posts na fila ou agendados nunca têm os arquivos apagados.
 
-Enquanto a página não fica pronta, dá para usar a fila pelo terminal:
+Também dá para usar a fila pelo terminal:
 
 ```bash
 npm run zernio -- vincular <slug-da-loja> <accountId>     # liga a loja à conta do Zernio (uma vez)
@@ -155,3 +157,32 @@ npm run post:list -- --loja <slug>
 ```
 
 O horário de `--agendar` é o da loja (`TZ_LOJAS`, padrão `America/Maceio`).
+
+## Página da funcionária
+
+Abra `http://<servidor>/?loja=<slug>` no celular (o link guarda a loja; se só existir uma loja, basta abrir `/`). Entre com o PIN.
+
+1. **Fotos para fazer:** toque em **+ Adicionar fotos e vídeos** e escolha várias de uma vez. Cada arquivo sobe separado, com progresso, e entra na fila (até 300 MB por arquivo). A fila é da loja: o que uma funcionária envia aparece para as outras.
+2. Toque numa miniatura e preencha o cartão. A prévia é o mesmo desenho do gerador: dá para arrastar o cartão, a chamada e a foto, e ajustar o tamanho do texto e o zoom. O cartão se salva sozinho.
+3. Escolha:
+   - **Postar agora** ou **Agendar…** (dia e hora no fuso da loja): o story vai para a fila de publicação e aparece em **Últimos posts** com o status.
+   - **Baixar story**: o servidor gera o JPG ou o MP4 final (o mesmo que seria publicado). No celular, o botão **Salvar** abre o compartilhar, com a opção de salvar na galeria. A miniatura ganha um ✓, e dá para tirar o item da fila.
+4. Ao postar, a página passa para a próxima foto da fila. Tipo, pagamento, lado e cor de destaque passam de uma peça para a próxima.
+
+Se a loja ainda não tem Instagram conectado, a página mostra só **Baixar story**.
+
+Rotas usadas pela página (todas exigem a sessão, menos o login):
+
+| Rota | Para quê |
+|---|---|
+| `POST /api/login` | `{slug?, pin}` → cookie de sessão |
+| `POST /api/midias` | multipart `arquivos` → rascunhos na fila de fotos |
+| `GET /api/rascunhos` | fila de fotos |
+| `PATCH /api/posts/:id` | salva o cartão de um rascunho |
+| `GET /api/posts/:id/midia/thumb|prev|original` | miniatura, prévia leve, original |
+| `POST /api/posts/:id/baixar` | gera e devolve o JPG/MP4 final |
+| `POST /api/posts/:id/publicar` | `{dados, agendado_para?}` → fila de publicação |
+| `POST /api/posts` | envio direto: multipart `arquivo` + `dados` + `publicar_agora` ou `agendado_para` |
+| `GET /api/posts` | últimos posts com status |
+| `POST /api/posts/:id/retry` | tenta de novo um post com erro |
+| `DELETE /api/posts/:id` | tira um rascunho da fila ou cancela um agendado |

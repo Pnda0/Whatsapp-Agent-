@@ -1,6 +1,7 @@
 // Desenho do story (cartão, chamada e enquadramento da mídia).
+// Portado do "Gerador de Stories 2" (o gerador que as funcionárias já usam).
 // Este arquivo NÃO importa nada do Node: roda igual no servidor (@napi-rs/canvas)
-// e no navegador (CanvasRenderingContext2D), para a prévia bater com o story final.
+// e na página da funcionária (canvas do navegador), para a prévia bater com o story final.
 
 export const W = 1080;
 export const H = 1920;
@@ -14,18 +15,9 @@ export const CORES_DESTAQUE = {
 
 const TINTA = '#1c1a17';
 const SERIF = '"DM Serif Display"';
-const SANS = 'Inter';
 
-// Medidas do cartão (px no canvas 1080×1920).
-export const CARTAO = {
-  largura: 430,
-  margemLateral: 48,
-  base: 260, // distância da base do cartão ao fundo da tela
-  raio: 26,
-  pad: 28,
-  logo: 88,
-  logoDireita: 22,
-};
+// Medidas do cartão antes da escala (o gerador escala tudo por `esc`).
+export const CARTAO = { largura: 600, pad: 38, logo: 120, margem: 48, base: 260, topoChamada: 260 };
 
 // ---------------------------------------------------------------------------
 // Dados
@@ -43,138 +35,84 @@ export function lerPreco(valor) {
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
-/** "R$ 120" para inteiro, "R$ 89,90" para decimal, com ponto de milhar. */
+/** "R$ 120" para inteiro, "R$ 89,90" para decimal (igual ao gerador). */
 export function formatarPreco(valor) {
   const n = lerPreco(valor);
   if (n == null) return '';
   const inteiro = Math.abs(n - Math.round(n)) < 0.005;
-  const texto = n.toLocaleString('pt-BR', {
-    minimumFractionDigits: inteiro ? 0 : 2,
-    maximumFractionDigits: inteiro ? 0 : 2,
-  });
-  return `R$ ${texto}`;
+  return `R$ ${inteiro ? String(Math.round(n)) : n.toFixed(2).replace('.', ',')}`;
 }
 
 const limitar = (v, min, max, padrao) => {
   const n = Number(v);
-  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : padrao;
+  return v !== null && v !== '' && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : padrao;
 };
-
-const texto = (v) => (v == null ? '' : String(v).trim());
+const texto = (v) => (v == null ? '' : String(v));
+const ponto = (p) => (p && Number.isFinite(+p.x) && Number.isFinite(+p.y) ? { x: +p.x, y: +p.y } : null);
 
 function semAcento(s) {
   return s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 }
 
 /**
- * Normaliza o JSON do cartão e aplica os padrões da loja.
- * `cta` ausente usa o padrão; `cta: ""` esconde o botão.
+ * Normaliza o JSON do cartão (formato do gerador) e aplica os padrões da loja.
+ * Campos do gerador: tipo, nome, cores[{n,c}], tams[], preco, antigo, pag, chamada, cta,
+ * lado (esq|dir), acc, zoom (1–2,5), px/py (−1–1), esc (0,8–1,6), pos/cpos ({x,y} ou null), som.
  */
 export function normalizarCartao(dados = {}, padroes = {}) {
   const acc = /^#[0-9a-f]{6}$/i.test(dados.acc || '') ? dados.acc : CORES_DESTAQUE[dados.acc] || padroes.acc || CORES_DESTAQUE.dourado;
   const cores = Array.isArray(dados.cores)
     ? dados.cores
-        .map((c) => ({ n: texto(c?.n), c: /^#[0-9a-f]{3,8}$/i.test(c?.c || '') ? c.c : '#cccccc' }))
-        .filter((c) => c.n)
+        .map((c) => ({ n: texto(c?.n).slice(0, 20), c: /^#[0-9a-f]{6}$/i.test(c?.c || '') ? c.c : '#888888' }))
+        .filter((c) => c.n.trim() || c.c)
     : [];
-  const tams = Array.isArray(dados.tams) ? dados.tams.map(texto).filter(Boolean) : [];
   return {
-    tipo: texto(dados.tipo),
-    nome: texto(dados.nome),
+    tipo: texto(dados.tipo ?? 'Novidade').slice(0, 30),
+    nome: texto(dados.nome).slice(0, 60),
     cores,
-    tams,
-    preco: lerPreco(dados.preco) == null ? '' : texto(dados.preco),
-    antigo: lerPreco(dados.antigo) == null ? '' : texto(dados.antigo),
-    pag: dados.pag === undefined ? texto(padroes.pag) : texto(dados.pag),
-    chamada: texto(dados.chamada),
-    cta: dados.cta === undefined ? texto(padroes.cta) : texto(dados.cta),
+    tams: Array.isArray(dados.tams) ? dados.tams.map((t) => texto(t).trim()).filter(Boolean) : [],
+    preco: texto(dados.preco).trim(),
+    antigo: texto(dados.antigo).trim(),
+    pag: dados.pag === undefined ? texto(padroes.pag ?? 'Pix ou dinheiro') : texto(dados.pag),
+    chamada: texto(dados.chamada).slice(0, 40),
+    cta: texto(dados.cta ?? padroes.cta ?? ''),
     lado: dados.lado === 'esq' ? 'esq' : 'dir',
     acc,
     zoom: limitar(dados.zoom, 1, 2.5, 1),
     px: limitar(dados.px, -1, 1, 0),
     py: limitar(dados.py, -1, 1, 0),
+    esc: limitar(dados.esc, 0.8, 1.6, 1.2),
+    pos: ponto(dados.pos),
+    cpos: ponto(dados.cpos),
+    som: dados.som !== false,
   };
 }
 
 export function ehPromocao(d) {
-  return Boolean(d.antigo) || semAcento(d.tipo).startsWith('promo');
+  return Boolean(lerPreco(d.antigo) != null && d.antigo) || semAcento(d.tipo || '').startsWith('promo');
 }
 
 // ---------------------------------------------------------------------------
-// Mídia em modo cover com zoom e deslocamento
+// Mídia em modo cover com zoom e deslocamento (mesma conta do gerador)
 // ---------------------------------------------------------------------------
 
 /**
  * Onde desenhar uma mídia de `largura`×`altura` para cobrir o canvas.
- * px/py de -1 a 1 movem a mídia: positivo empurra para a direita/baixo
- * (mostra mais da esquerda/topo). Devolve {x, y, w, h} em px do canvas.
+ * px/py de −1 a 1: positivo mostra mais da direita/de baixo (a mídia anda para a esquerda/cima),
+ * como ao arrastar no gerador. Devolve {x, y, w, h} em px do canvas.
  */
 export function enquadrar(largura, altura, { zoom = 1, px = 0, py = 0 } = {}) {
   const escala = Math.max(W / largura, H / altura) * zoom;
   const w = largura * escala;
   const h = altura * escala;
-  const sobraX = w - W;
-  const sobraY = h - H;
-  return {
-    x: (-sobraX / 2) * (1 - px),
-    y: (-sobraY / 2) * (1 - py),
-    w,
-    h,
-  };
+  return { x: (W - w) / 2 - (px * (w - W)) / 2, y: (H - h) / 2 - (py * (h - H)) / 2, w, h };
 }
 
 // ---------------------------------------------------------------------------
-// Texto
+// Ajudantes de desenho
 // ---------------------------------------------------------------------------
 
-// `larguraPrimeira` permite uma primeira linha mais curta (para não passar sob o logo).
-function quebrarLinhas(ctx, txt, larguraMax, maxLinhas, larguraPrimeira = larguraMax) {
-  const palavras = txt.split(/\s+/).filter(Boolean);
-  const linhas = [];
-  let atual = '';
-  const cabe = (s) => ctx.measureText(s).width <= (linhas.length === 0 ? larguraPrimeira : larguraMax);
-
-  for (let i = 0; i < palavras.length; i++) {
-    let p = palavras[i];
-    const tentativa = atual ? `${atual} ${p}` : p;
-    if (cabe(tentativa)) {
-      atual = tentativa;
-      continue;
-    }
-    if (atual) linhas.push(atual);
-    // Palavra maior que a linha: quebra por letra.
-    while (!cabe(p)) {
-      let k = p.length - 1;
-      while (k > 1 && !cabe(p.slice(0, k))) k--;
-      linhas.push(p.slice(0, k));
-      p = p.slice(k);
-    }
-    atual = p;
-  }
-  if (atual) linhas.push(atual);
-
-  if (linhas.length > maxLinhas) {
-    const cortadas = linhas.slice(0, maxLinhas);
-    let ultima = cortadas[maxLinhas - 1];
-    while (ultima && !cabe(`${ultima}…`)) ultima = ultima.slice(0, -1).trimEnd();
-    cortadas[maxLinhas - 1] = `${ultima}…`;
-    return cortadas;
-  }
-  return linhas;
-}
-
-/** Maior tamanho de fonte (até `max`) para o texto caber em `largura`. */
-function ajustarFonte(ctx, txt, { peso, familia, max, min, largura }) {
-  let tam = max;
-  ctx.font = `${peso} ${tam}px ${familia}`;
-  while (tam > min && ctx.measureText(txt).width > largura) {
-    tam -= 1;
-    ctx.font = `${peso} ${tam}px ${familia}`;
-  }
-  return tam;
-}
-
-function retanguloArredondado(ctx, x, y, w, h, r) {
+function rr(ctx, x, y, w, h, r) {
   ctx.beginPath();
   if (ctx.roundRect) {
     ctx.roundRect(x, y, w, h, r);
@@ -188,284 +126,280 @@ function retanguloArredondado(ctx, x, y, w, h, r) {
   }
 }
 
-function corClara(hex) {
-  let h = hex.replace('#', '');
-  if (h.length === 3) h = [...h].map((c) => c + c).join('');
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.82;
+function quebrar(ctx, txt, max) {
+  const palavras = txt.split(/\s+/).filter(Boolean);
+  const linhas = [];
+  let linha = '';
+  for (const p of palavras) {
+    const t = linha ? `${linha} ${p}` : p;
+    if (ctx.measureText(t).width > max && linha) {
+      linhas.push(linha);
+      linha = p;
+    } else linha = t;
+  }
+  if (linha) linhas.push(linha);
+  return linhas;
+}
+
+function luminancia(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000;
 }
 
 // ---------------------------------------------------------------------------
-// Cartão
+// Desenho
 // ---------------------------------------------------------------------------
 
-// Espaçamentos verticais (ajustáveis num lugar só).
-const ESP = {
-  tipoLinha: 24,
-  aposTipo: 8,
-  nomeLinha: 46,
-  aposNome: 16,
-  corLinha: 30,
-  corEntreLinhas: 6,
-  corGap: 20,
-  divisoria: 18, // espaço acima e abaixo da linha
-  rotuloLinha: 20,
-  tamLinha: 36,
-  precoLinha: 46,
-  aposDetalhes: 20,
-  cta: 50,
-};
+/**
+ * Desenha a chamada e o cartão em `ctx` (1080×1920), sem fundo.
+ * @param {object} d      saída de normalizarCartao
+ * @param {object} opts   { logo: imagem carregada ou null, iniciais: texto se não houver logo,
+ *                          placeholder: mostra "Nome da peça" quando vazio (prévia) }
+ * @returns {{cartao:{x,y,w,h}, chamada:{x,y,w,h}|null}} áreas para arrastar na prévia
+ */
+export function desenharCartao(ctx, d, { logo = null, iniciais = '', placeholder = false } = {}) {
+  const acc = d.acc;
+  let chamada = null;
 
-/** Calcula posições de tudo sem desenhar. */
-function medirCartao(ctx, d) {
-  const { largura, pad, logo, logoDireita } = CARTAO;
-  const interna = largura - pad * 2;
-  const blocos = [];
-  let y = pad;
-  // Largura livre à esquerda do logo (o logo desce 44 px dentro do cartão).
-  const limite = largura - logoDireita - logo - pad - 12;
-
-  if (d.tipo) {
-    ctx.font = `700 19px ${SANS}`;
-    blocos.push({ tipo: 'tipo', y, texto: d.tipo.toUpperCase(), largura: limite });
-    y += ESP.tipoLinha + ESP.aposTipo;
-  }
-
-  if (d.nome) {
-    ctx.font = `400 44px ${SERIF}`;
-    const linhas = quebrarLinhas(ctx, d.nome, interna, 3, d.tipo ? interna : limite);
-    blocos.push({ tipo: 'nome', y, linhas });
-    y += linhas.length * ESP.nomeLinha;
-  }
-
-  if (d.cores.length) {
-    y += ESP.aposNome;
-    ctx.font = `400 20px ${SANS}`;
-    const itens = [];
-    let x = 0;
-    let linha = 0;
-    for (const cor of d.cores) {
-      const w = 20 + 8 + ctx.measureText(cor.n).width;
-      if (x > 0 && x + w > interna) {
-        x = 0;
-        linha++;
-      }
-      itens.push({ ...cor, x, linha });
-      x += w + ESP.corGap;
+  // --- chamada do topo ---
+  if (d.chamada.trim()) {
+    const Z = d.esc;
+    ctx.font = '600 34px Inter';
+    const t = d.chamada.trim().toUpperCase();
+    const tw = ctx.measureText(t).width;
+    const pw = (tw + 60) * Z;
+    const ph = 66 * Z;
+    let px = d.lado === 'dir' ? CARTAO.margem : W - CARTAO.margem - pw;
+    let py = CARTAO.topoChamada;
+    if (d.cpos) {
+      px = Math.max(0, Math.min(W - pw, d.cpos.x));
+      py = Math.max(0, Math.min(H - ph, d.cpos.y));
     }
-    blocos.push({ tipo: 'cores', y, itens });
-    y += (linha + 1) * ESP.corLinha + linha * ESP.corEntreLinhas;
+    chamada = { x: px, y: py, w: pw, h: ph };
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.scale(Z, Z);
+    rr(ctx, 0, 0, tw + 60, 66, 33);
+    ctx.fillStyle = TINTA;
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(t, 30, 34);
+    ctx.restore();
+    ctx.textBaseline = 'alphabetic';
   }
 
-  const temTams = d.tams.length > 0;
-  const temPreco = Boolean(d.preco);
-  if (temTams || temPreco) {
-    y += ESP.divisoria;
-    blocos.push({ tipo: 'divisoria', y });
-    y += 1 + ESP.divisoria;
+  // --- medidas do cartão ---
+  const { largura: cw, pad, logo: LG } = CARTAO;
+  const iw = cw - pad * 2;
+  ctx.font = `62px ${SERIF}`;
+  const nome = d.nome.trim() || (placeholder ? 'Nome da peça' : '');
+  const tl = quebrar(ctx, nome, iw).slice(0, 3);
 
-    const alturaEsq = temTams ? ESP.rotuloLinha + 4 + ESP.tamLinha : 0;
-    const alturaDir = temPreco ? ESP.rotuloLinha + 2 + ESP.precoLinha : 0;
-    const altura = Math.max(alturaEsq, alturaDir);
-    blocos.push({ tipo: 'detalhes', y, altura });
-    y += altura;
+  ctx.font = '28px Inter';
+  const linhasCores = [];
+  let linha = [];
+  let lw = 0;
+  for (const c of d.cores) {
+    const w = 28 + 10 + ctx.measureText(c.n.trim()).width;
+    if (linha.length && lw + 22 + w > iw) {
+      linhasCores.push(linha);
+      linha = [];
+      lw = 0;
+    }
+    linha.push([c, w]);
+    lw += (linha.length > 1 ? 22 : 0) + w;
   }
+  if (linha.length) linhasCores.push(linha);
 
-  if (d.cta) {
-    y += ESP.aposDetalhes;
-    blocos.push({ tipo: 'cta', y });
-    y += ESP.cta;
+  const temMeio = d.tams.length || d.preco.trim();
+  const h =
+    pad + 36 + 16 + tl.length * 65 +
+    (linhasCores.length ? 16 + linhasCores.length * 42 : 0) +
+    (temMeio ? 20 + 1 + 20 + 120 : 0) +
+    (d.cta.trim() ? 22 + 70 : 0) +
+    pad;
+  const Z = Math.min(d.esc, (W - 40) / cw);
+  const RW = cw * Z;
+  const RH = h * Z;
+  let X = d.lado === 'dir' ? W - CARTAO.margem - RW : CARTAO.margem;
+  let Y = H - CARTAO.base - RH;
+  if (d.pos) {
+    X = Math.max(0, Math.min(W - RW, d.pos.x));
+    Y = Math.max((LG * Z) / 2 + 4, Math.min(H - RH, d.pos.y));
   }
+  const cartao = { x: X, y: Y - (LG * Z) / 2, w: RW, h: RH + (LG * Z) / 2, topo: Y, altura: RH };
 
-  y += pad;
-  return { altura: Math.round(y), blocos, interna };
-}
-
-function desenharLogo(ctx, logo, cx, cy, d) {
-  const r = CARTAO.logo / 2;
   ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.22)';
-  ctx.shadowBlur = 16;
-  ctx.shadowOffsetY = 4;
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.translate(X, Y);
+  ctx.scale(Z, Z);
+
+  // fundo
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.18)';
+  ctx.shadowBlur = 36;
+  ctx.shadowOffsetY = 10;
+  rr(ctx, 0, 0, cw, h, 34);
+  ctx.fillStyle = 'rgba(255,255,255,.95)';
   ctx.fill();
   ctx.restore();
 
+  // logo (metade para fora do cartão)
+  const lx = cw - 28 - LG;
+  const ly = -LG / 2;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.22)';
+  ctx.shadowBlur = 16;
+  ctx.shadowOffsetY = 5;
+  ctx.beginPath();
+  ctx.arc(lx + LG / 2, ly + LG / 2, LG / 2 + 4, 0, 7);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.restore();
   ctx.save();
   ctx.beginPath();
-  ctx.arc(cx, cy, r - 3, 0, Math.PI * 2);
+  ctx.arc(lx + LG / 2, ly + LG / 2, LG / 2, 0, 7);
   ctx.clip();
   if (logo) {
-    const lw = logo.width;
-    const lh = logo.height;
-    const s = Math.max((r * 2) / lw, (r * 2) / lh);
-    ctx.drawImage(logo, cx - (lw * s) / 2, cy - (lh * s) / 2, lw * s, lh * s);
+    ctx.drawImage(logo, lx, ly, LG, LG);
   } else {
-    // Sem logo: iniciais da loja na cor de destaque.
-    ctx.fillStyle = d.acc;
-    ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `400 34px ${SERIF}`;
+    ctx.fillStyle = acc;
+    ctx.fillRect(lx, ly, LG, LG);
+    ctx.fillStyle = '#fff';
+    ctx.font = `46px ${SERIF}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(d.iniciais || '•', cx, cy + 2);
+    ctx.fillText(iniciais || '•', lx + LG / 2, ly + LG / 2 + 2);
   }
   ctx.restore();
-}
 
-function desenharChamada(ctx, d) {
-  const alt = 48;
-  const padX = 22;
-  const maxLarg = W - CARTAO.margemLateral * 2;
-  const txt = d.chamada.toUpperCase();
-  const tam = ajustarFonte(ctx, txt, { peso: 600, familia: SANS, max: 24, min: 16, largura: maxLarg - padX * 2 });
-  ctx.font = `600 ${tam}px ${SANS}`;
-  const larg = Math.min(maxLarg, ctx.measureText(txt).width + padX * 2);
-  // Lado oposto ao cartão.
-  const x = d.lado === 'dir' ? CARTAO.margemLateral : W - CARTAO.margemLateral - larg;
-  const y = 260;
-  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  let cy = pad;
+
+  // tipo
+  ctx.fillStyle = acc;
+  ctx.font = '700 27px Inter';
+  ctx.fillText(d.tipo.trim().toUpperCase(), pad, cy + 5);
+  cy += 36 + 16;
+
+  // nome
   ctx.fillStyle = TINTA;
-  retanguloArredondado(ctx, x, y, larg, alt, alt / 2);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(txt, x + larg / 2, y + alt / 2 + 1);
+  ctx.font = `62px ${SERIF}`;
+  for (const l of tl) {
+    ctx.fillText(l, pad, cy);
+    cy += 65;
+  }
+
+  // cores
+  if (linhasCores.length) {
+    cy += 16;
+    ctx.font = '28px Inter';
+    for (const r of linhasCores) {
+      let ox = pad;
+      for (const [c, w] of r) {
+        ctx.beginPath();
+        ctx.arc(ox + 14, cy + 18, 14, 0, 7);
+        ctx.fillStyle = c.c;
+        ctx.fill();
+        if (luminancia(c.c) > 215) {
+          ctx.strokeStyle = '#cfc8bc';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#3a362f';
+        ctx.fillText(c.n.trim(), ox + 38, cy + 4);
+        ox += w + 22;
+      }
+      cy += 42;
+    }
+  }
+
+  // tamanhos e preço
+  if (temMeio) {
+    cy += 20;
+    ctx.fillStyle = '#e6dfd3';
+    ctx.fillRect(pad, cy, iw, 2);
+    cy += 21;
+    const preco = formatarPreco(d.preco) || (d.preco.trim() ? `R$ ${d.preco.trim()}` : '');
+    ctx.font = '800 88px Inter';
+    const pW = preco ? ctx.measureText(preco).width : 0;
+    if (d.tams.length) {
+      ctx.fillStyle = '#5f5a52';
+      ctx.font = '22px Inter';
+      ctx.fillText('TAMANHOS', pad, cy + 52);
+      let fs = 40;
+      const t = d.tams.join(' · ');
+      do {
+        ctx.font = `700 ${fs}px Inter`;
+        fs--;
+      } while (ctx.measureText(t).width > iw - pW - 28 && fs > 20);
+      ctx.fillStyle = TINTA;
+      ctx.fillText(t, pad, cy + 80);
+    }
+    if (preco) {
+      ctx.textAlign = 'right';
+      const ant = formatarPreco(d.antigo);
+      const sub = ant ? `de ${ant}` : d.pag.trim();
+      ctx.font = '22px Inter';
+      ctx.fillStyle = '#5f5a52';
+      ctx.fillText(sub, cw - pad, cy + 4);
+      if (ant) {
+        const tw = ctx.measureText(sub).width;
+        ctx.fillRect(cw - pad - tw, cy + 16, tw, 2);
+      }
+      ctx.font = '800 88px Inter';
+      ctx.fillStyle = ant ? acc : TINTA;
+      ctx.fillText(preco, cw - pad, cy + 30);
+      ctx.textAlign = 'left';
+    }
+    cy += 120;
+  }
+
+  // botão
+  if (d.cta.trim()) {
+    cy += 22;
+    rr(ctx, pad, cy, iw, 70, 18);
+    ctx.fillStyle = d.antigo.trim() ? TINTA : acc;
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    let fs = 30;
+    do {
+      ctx.font = `600 ${fs}px Inter`;
+      fs--;
+    } while (ctx.measureText(d.cta.trim()).width > iw - 32 && fs > 18);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(d.cta.trim(), cw / 2, cy + 36);
+  }
+
   ctx.restore();
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  return { cartao, chamada };
 }
 
 /**
- * Desenha a camada do cartão (transparente fora dele) em `ctx`, que deve ser 1080×1920.
- * `logo`: imagem já carregada (ou null). `d`: saída de normalizarCartao (+ iniciais opcional).
+ * Desenha o story completo (fundo + mídia + cartão). Usado na prévia do navegador.
+ * @param {object} midia  { fonte: imagem/vídeo, largura, altura } ou null
+ * @returns {{cartao, chamada, midia:{w,h}|null}}
  */
-export function desenharCartao(ctx, d, { logo = null } = {}) {
-  const { largura, margemLateral, base, raio, pad, logo: logoTam, logoDireita } = CARTAO;
-  const { altura, blocos, interna } = medirCartao(ctx, d);
-  const x0 = d.lado === 'esq' ? margemLateral : W - margemLateral - largura;
-  const y0 = H - base - altura;
-  const promo = ehPromocao(d);
-
-  if (d.chamada) desenharChamada(ctx, d);
-
-  // Fundo
-  ctx.save();
-  ctx.shadowColor = 'rgba(0,0,0,0.18)';
-  ctx.shadowBlur = 28;
-  ctx.shadowOffsetY = 8;
-  ctx.fillStyle = 'rgba(255,255,255,0.95)';
-  retanguloArredondado(ctx, x0, y0, largura, altura, raio);
-  ctx.fill();
-  ctx.restore();
-
-  const cx = x0 + pad;
-  ctx.save();
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-
-  for (const b of blocos) {
-    const top = y0 + b.y;
-    switch (b.tipo) {
-      case 'tipo': {
-        ctx.fillStyle = d.acc;
-        const tam = ajustarFonte(ctx, b.texto, { peso: 700, familia: SANS, max: 19, min: 13, largura: b.largura });
-        ctx.font = `700 ${tam}px ${SANS}`;
-        if ('letterSpacing' in ctx) ctx.letterSpacing = '1.5px';
-        ctx.fillText(b.texto, cx, top + ESP.tipoLinha / 2);
-        if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-        break;
-      }
-      case 'nome': {
-        ctx.fillStyle = TINTA;
-        ctx.font = `400 44px ${SERIF}`;
-        b.linhas.forEach((l, i) => ctx.fillText(l, cx, top + i * ESP.nomeLinha + ESP.nomeLinha / 2));
-        break;
-      }
-      case 'cores': {
-        ctx.font = `400 20px ${SANS}`;
-        for (const it of b.itens) {
-          const meio = top + it.linha * (ESP.corLinha + ESP.corEntreLinhas) + ESP.corLinha / 2;
-          ctx.beginPath();
-          ctx.arc(cx + it.x + 10, meio, 10, 0, Math.PI * 2);
-          ctx.fillStyle = it.c;
-          ctx.fill();
-          if (corClara(it.c)) {
-            ctx.lineWidth = 1.5;
-            ctx.strokeStyle = '#cfc8bc';
-            ctx.stroke();
-          }
-          ctx.fillStyle = '#3a362f';
-          ctx.fillText(it.n, cx + it.x + 28, meio + 1);
-        }
-        break;
-      }
-      case 'divisoria': {
-        ctx.fillStyle = '#e6dfd3';
-        ctx.fillRect(cx, top, interna, 1);
-        break;
-      }
-      case 'detalhes': {
-        const direita = x0 + largura - pad;
-        if (d.tams.length) {
-          ctx.textAlign = 'left';
-          ctx.fillStyle = '#5f5a52';
-          ctx.font = `400 16px ${SANS}`;
-          if ('letterSpacing' in ctx) ctx.letterSpacing = '1px';
-          ctx.fillText('TAMANHOS', cx, top + ESP.rotuloLinha / 2);
-          if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-          const tams = d.tams.join(' · ');
-          const tam = ajustarFonte(ctx, tams, { peso: 700, familia: SANS, max: 28, min: 16, largura: interna * 0.58 });
-          ctx.font = `700 ${tam}px ${SANS}`;
-          ctx.fillStyle = TINTA;
-          ctx.fillText(tams, cx, top + ESP.rotuloLinha + 4 + ESP.tamLinha / 2);
-        }
-        if (d.preco) {
-          ctx.textAlign = 'right';
-          const alturaDir = ESP.rotuloLinha + 2 + ESP.precoLinha;
-          const topoDir = top + (b.altura - alturaDir); // alinha pela base
-          ctx.font = `400 16px ${SANS}`;
-          ctx.fillStyle = '#5f5a52';
-          const linhaCima = d.antigo ? `de ${formatarPreco(d.antigo)}` : d.pag;
-          if (linhaCima) {
-            const ly = topoDir + ESP.rotuloLinha / 2;
-            ctx.fillText(linhaCima, direita, ly);
-            if (d.antigo) {
-              const lw = ctx.measureText(linhaCima).width;
-              ctx.fillRect(direita - lw, ly, lw, 1.5);
-            }
-          }
-          const precoTxt = formatarPreco(d.preco);
-          const larguraMax = d.tams.length ? interna * 0.42 - 8 : interna;
-          const tam = ajustarFonte(ctx, precoTxt, { peso: 700, familia: SANS, max: 40, min: 24, largura: larguraMax });
-          ctx.font = `700 ${tam}px ${SANS}`;
-          ctx.fillStyle = promo ? d.acc : TINTA;
-          ctx.fillText(precoTxt, direita, topoDir + ESP.rotuloLinha + 2 + ESP.precoLinha / 2);
-          ctx.textAlign = 'left';
-        }
-        break;
-      }
-      case 'cta': {
-        ctx.fillStyle = d.antigo ? TINTA : d.acc;
-        retanguloArredondado(ctx, cx, top, interna, ESP.cta, 14);
-        ctx.fill();
-        const tam = ajustarFonte(ctx, d.cta, { peso: 600, familia: SANS, max: 21, min: 14, largura: interna - 32 });
-        ctx.font = `600 ${tam}px ${SANS}`;
-        ctx.fillStyle = '#ffffff';
-        ctx.textAlign = 'center';
-        ctx.fillText(d.cta, cx + interna / 2, top + ESP.cta / 2 + 1);
-        ctx.textAlign = 'left';
-        break;
-      }
-    }
+export function desenharStory(ctx, d, { midia = null, logo = null, iniciais = '', placeholder = true } = {}) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#e9e4dc';
+  ctx.fillRect(0, 0, W, H);
+  let mg = null;
+  if (midia?.largura && midia?.altura) {
+    const q = enquadrar(midia.largura, midia.altura, d);
+    ctx.drawImage(midia.fonte, q.x, q.y, q.w, q.h);
+    mg = { w: q.w, h: q.h };
+  } else if (placeholder) {
+    ctx.fillStyle = '#8a8378';
+    ctx.font = '600 44px Inter';
+    ctx.textAlign = 'center';
+    ctx.fillText('Toque aqui para escolher', W / 2, 820);
+    ctx.fillText('a foto ou o vídeo da peça', W / 2, 884);
+    ctx.textAlign = 'left';
   }
-  ctx.restore();
-
-  // Logo: 22 px da borda direita do cartão, metade para fora (top −44).
-  const lx = x0 + largura - logoDireita - logoTam / 2;
-  const ly = y0;
-  desenharLogo(ctx, logo, lx, ly, d);
-
-  return { x: x0, y: y0, largura, altura };
+  return { ...desenharCartao(ctx, d, { logo, iniciais, placeholder }), midia: mg };
 }

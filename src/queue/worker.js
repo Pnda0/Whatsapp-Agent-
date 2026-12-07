@@ -2,10 +2,10 @@
 //   na_fila ──render+envio──▶ agendado (Zernio guarda o horário) ──▶ publicado
 //                         └─▶ processando (publicando agora) ───────▶ publicado | erro
 // Erros temporários voltam para na_fila com espera crescente; erros de conta/permissão viram "erro".
-import path from 'node:path';
 import { ErroPublicacao } from '../publish/zernio.js';
 import { ErroVideo } from '../render/video.js';
 import { formatarLocal } from '../lib/tempo.js';
+import { padroesDaLoja } from '../lib/loja.js';
 
 const MAX_TENTATIVAS = 5;
 const ESPERAS_MIN = [1, 5, 15, 30]; // minutos entre tentativas
@@ -29,22 +29,12 @@ export function criarWorker({
 }) {
   const iso = (ms = agora()) => new Date(ms).toISOString();
 
-  function padroesDaLoja(loja) {
-    return {
-      nome: loja.nome,
-      logoPath: loja.logo_path ? path.resolve(raiz, loja.logo_path) : null,
-      acc: loja.cor_destaque_padrao,
-      pag: loja.pagamento_padrao,
-      cta: loja.cta_padrao,
-    };
-  }
-
   async function renderizar(post, loja) {
     if (post.arquivo_final && armazenamento.existe(post.arquivo_final)) {
       return { relativo: post.arquivo_final, buffer: armazenamento.ler(post.arquivo_final) };
     }
     const original = armazenamento.absoluto(post.arquivo_original);
-    const padroes = padroesDaLoja(loja);
+    const padroes = padroesDaLoja(loja, raiz);
     if (post.tipo_midia === 'video') {
       const relativo = armazenamento.novoCaminho({ loja: loja.slug, ext: 'mp4' });
       await renderizarVideo(original, armazenamento.absoluto(relativo), post.dados_cartao, padroes);

@@ -1,18 +1,130 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Stories da loja</title>
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 0; padding: 24px 16px; background: #f7f4ef; color: #1c1a17; }
-    main { max-width: 480px; margin: 0 auto; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#8a6420">
+<link rel="icon" href="data:,">
+<title>Stories da loja</title>
+<link rel="preload" href="/fonts/DMSerifDisplay-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="/fonts/Inter-Bold.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="/app.css">
+<script type="module" src="/app.js"></script>
 </head>
 <body>
-  <main>
+
+<!-- Login -->
+<main class="login" id="telaLogin" hidden>
+  <form class="caixa" id="formLogin">
     <h1>Stories da loja</h1>
-    <p>Servidor no ar. A página de envio chega na etapa 7.</p>
-  </main>
+    <p id="loginLoja">Digite o PIN da loja para entrar.</p>
+    <label class="f"><span>PIN</span>
+      <input type="password" id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="current-password" required>
+    </label>
+    <button class="btn main" type="submit">Entrar</button>
+    <p class="status erro" id="loginErro" role="alert"></p>
+  </form>
+</main>
+
+<!-- App -->
+<main class="wrap" id="telaApp" hidden>
+  <header class="top">
+    <img id="logoTop" alt="" hidden>
+    <div class="topo-txt">
+      <h1 id="nomeLoja">Stories</h1>
+      <p id="igLoja"></p>
+    </div>
+    <button class="btn sm" type="button" id="sair">Sair</button>
+  </header>
+
+  <!-- Fila de fotos e vídeos (envio em lote) -->
+  <section class="fila" aria-labelledby="tFila">
+    <div class="fila-cab">
+      <h2 id="tFila">Fotos para fazer <span id="qtdFila" class="qtd"></span></h2>
+      <label class="btn sm" for="arquivos">+ Adicionar fotos e vídeos</label>
+      <input id="arquivos" type="file" accept="image/*,video/*" multiple hidden>
+    </div>
+    <div class="envio" id="envio" hidden>
+      <p id="envioTxt"></p>
+      <div class="bar"><i id="envioBarra"></i></div>
+    </div>
+    <ul class="erros" id="envioErros"></ul>
+    <div class="trilho" id="trilho" role="listbox" aria-label="Fotos e vídeos para fazer"></div>
+    <p class="vazio" id="filaVazia">Nenhuma foto na fila. Toque em <b>+ Adicionar fotos e vídeos</b> e escolha várias de uma vez.</p>
+  </section>
+
+  <section class="pv" aria-label="Prévia do story">
+    <div class="stage"><canvas id="cv" width="1080" height="1920" aria-label="Prévia do story"></canvas></div>
+    <div class="pick">
+      <button class="btn sm" id="playBtn" type="button" hidden>Pausar vídeo</button>
+    </div>
+    <p class="hint">Arraste o cartão e a chamada para onde quiser. Arrastar a foto também move a imagem.</p>
+    <div class="adj">
+      <label class="f"><span>Tamanho do texto</span><input type="range" id="esc" min="0.8" max="1.6" step="0.01"></label>
+      <label class="f"><span>Zoom da foto</span><input type="range" id="zoom" min="1" max="2.5" step="0.01" value="1"></label>
+      <div class="arow"><button class="btn sm" type="button" id="posReset">Voltar cartão ao lugar</button>
+      <label class="chip" id="somBox" hidden><input type="checkbox" id="som" checked> Som do vídeo</label></div>
+    </div>
+
+    <div class="acoes" id="acoes">
+      <button class="btn main" id="postarBtn" type="button">Postar agora</button>
+      <div class="acoes2">
+        <button class="btn" id="agendarBtn" type="button" aria-expanded="false">Agendar…</button>
+        <button class="btn" id="baixarBtn" type="button">Baixar story</button>
+      </div>
+      <div class="agenda" id="agenda" hidden>
+        <label class="f"><span>Postar em</span><input type="datetime-local" id="quando"></label>
+        <button class="btn main" id="confirmarAgenda" type="button">Confirmar agendamento</button>
+      </div>
+      <button class="btn link" id="descartarBtn" type="button">Tirar da fila</button>
+    </div>
+    <div class="bar" id="bar"><i id="barFill"></i></div>
+    <p class="status" id="status" role="status"></p>
+    <div class="out" id="out"></div>
+  </section>
+
+  <form class="form" id="form" autocomplete="off">
+    <h2>Cartão da peça</h2>
+
+    <div class="f"><span class="lab">Tipo</span>
+      <div class="chips" id="tipos"></div>
+      <input type="text" id="tipo" aria-label="Texto do tipo" maxlength="22">
+    </div>
+
+    <label class="f"><span>Nome da peça</span>
+      <input type="text" id="nome" maxlength="40" placeholder="Ex.: Vestido midi com bojo">
+    </label>
+
+    <div class="f"><span class="lab">Cores disponíveis</span>
+      <div class="chips" id="presets"></div>
+      <div id="cores" class="f"></div>
+      <small>Toque numa cor para adicionar. Dá para mudar o nome e o tom.</small>
+    </div>
+
+    <div class="f"><span class="lab">Tamanhos</span><div class="chips" id="tams"></div></div>
+
+    <div class="row2">
+      <label class="f"><span>Preço (R$)</span><input type="text" id="preco" inputmode="decimal" placeholder="120"></label>
+      <label class="f"><span>Preço antigo</span><input type="text" id="antigo" inputmode="decimal" placeholder="opcional"></label>
+    </div>
+
+    <label class="f"><span>Pagamento</span><input type="text" id="pag" maxlength="30"></label>
+    <label class="f"><span>Chamada no topo <small>(opcional)</small></span><input type="text" id="chamada" maxlength="28" placeholder="Ex.: Vestido do Réveillon?"></label>
+
+    <div class="f"><span class="lab">Posição rápida do cartão</span><div class="chips" id="lados"></div></div>
+    <div class="f"><span class="lab">Cor de destaque</span><div class="chips" id="accs"></div></div>
+
+    <button class="btn" type="button" id="reset">Limpar cartão</button>
+  </form>
+
+  <section class="posts" aria-labelledby="tPosts">
+    <h2 id="tPosts">Últimos posts</h2>
+    <ul id="listaPosts"></ul>
+    <p class="vazio" id="postsVazio">Nada postado ainda.</p>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" hidden><span id="toastTxt"></span><button class="btn sm" type="button" id="toastAcao" hidden></button></div>
+<video id="vid" playsinline muted loop preload="auto"></video>
 </body>
 </html>

@@ -141,12 +141,25 @@ export async function renderizarVideo(entrada, saida, dados, loja = {}) {
   fs.writeFileSync(tmp, png);
   try {
     fs.mkdirSync(path.dirname(saida), { recursive: true });
-    await rodar(FFMPEG, argumentosFfmpeg({ entrada, cartaoPng: tmp, saida, info, zoom: d.zoom, px: d.px, py: d.py }));
+    // "Som do vídeo" desmarcado: troca o áudio original por uma trilha muda.
+    const infoAudio = d.som ? info : { ...info, audio: null };
+    await rodar(FFMPEG, argumentosFfmpeg({ entrada, cartaoPng: tmp, saida, info: infoAudio, zoom: d.zoom, px: d.px, py: d.py }));
   } finally {
     fs.rmSync(tmp, { force: true });
   }
   const final = await validarVideoFinal(saida);
   return { ...final, cortado: info.duracao > LIMITES_VIDEO.duracaoMax };
+}
+
+/** Um quadro do vídeo (JPG em memória), para miniatura. */
+export function extrairQuadro(arquivo, segundo = 0.5) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(FFMPEG, ['-v', 'error', '-ss', String(segundo), '-i', arquivo, '-frames:v', '1', '-f', 'image2', '-c:v', 'mjpeg', 'pipe:1'], { windowsHide: true });
+    const partes = [];
+    p.stdout.on('data', (d) => partes.push(d));
+    p.on('error', reject);
+    p.on('close', (code) => (code === 0 && partes.length ? resolve(Buffer.concat(partes)) : reject(new ErroVideo('Não consegui ler um quadro do vídeo.'))));
+  });
 }
 
 /** Gera um vídeo de teste (barras coloridas + tom). Usado no preview e nos testes. */

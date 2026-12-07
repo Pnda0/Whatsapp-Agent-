@@ -12,8 +12,12 @@ import { criarWorker } from './queue/worker.js';
 import { renderizarFoto } from './render/image.js';
 import { renderizarVideo } from './render/video.js';
 import { armazenamento } from './storage/index.js';
+import { criarAcoes } from './queue/acoes.js';
+import { gerarDerivados } from './render/miniatura.js';
+import { criarRotasApi } from './http/rotas.js';
+import { criarSessoes, criarLimiteLogin } from './http/sessao.js';
 
-export function criarApp() {
+export function criarApp(cfg = config()) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // atrás de túnel/proxy HTTPS
@@ -24,14 +28,38 @@ export function criarApp() {
     res.json({ ok, lojas: db().prepare('SELECT COUNT(*) FROM stores').pluck().get() });
   });
 
-  app.use(express.static(path.join(import.meta.dirname, 'web')));
-
+  const posts = postsRepo(db());
+  const stores = storesRepo(db(), { tokenKey: cfg.tokenKey });
+  const arm = armazenamento();
+  app.use(
+    '/api',
+    criarRotasApi({
+      stores,
+      posts,
+      acoes: criarAcoes({ posts, stores, armazenamento: arm, publicador, gerarDerivados, log }),
+      armazenamento: arm,
+      sessoes: criarSessoes({ segredo: cfg.sessionSecret }),
+      limiteLogin: criarLimiteLogin(),
+      renderizarFoto,
+      renderizarVideo,
+      raiz: cfg.root,
+      timezone: cfg.timezone,
+      pastaTemp: path.join(path.dirname(cfg.databasePath), 'tmp'),
+      log,
+    }),
+  );
   app.use('/api', (_req, res) => res.status(404).json({ erro: 'Rota não encontrada.' }));
+
+  // Página da funcionária + o mesmo código de desenho do servidor + fontes.
+  app.get('/js/layout.js', (_req, res) => res.sendFile(path.join(import.meta.dirname, 'render', 'layout.js')));
+  app.use('/fonts', express.static(path.join(cfg.root, 'assets', 'fonts'), { maxAge: '7d' }));
+  app.use(express.static(path.join(import.meta.dirname, 'web')));
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, _req, res, _next) => {
-    log.error('erro na requisição', { erro: err });
-    res.status(err.status || 500).json({ erro: err.publicMessage || 'Erro interno. Tente de novo.' });
+    const status = err.status || err.statusCode || 500;
+    if (status >= 500) log.error('erro na requisição', { erro: err });
+    res.status(status).json({ erro: err.publicMessage || (status === 400 ? 'Requisição inválida.' : 'Erro interno. Tente de novo.') });
   });
 
   return app;
@@ -55,7 +83,7 @@ function criarWorkerPadrao(cfg) {
 function iniciar() {
   const cfg = config();
   db(); // abre e migra
-  const server = criarApp().listen(cfg.port, () => {
+  const server = criarApp(cfg).listen(cfg.port, () => {
     log.info(`servidor no ar em http://localhost:${cfg.port}`, { publicBaseUrl: cfg.publicBaseUrl });
   });
 

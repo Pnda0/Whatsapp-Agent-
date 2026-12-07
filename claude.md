@@ -15,7 +15,8 @@ Decisões tomadas (dezembro de 2026; valem por cima do resto deste arquivo)
 - Servidor em casa, sem domínio por enquanto: HTTPS via Tailscale Funnel. Depois, domínio próprio com Cloudflare Tunnel.
 - Primeiro teste em uma conta de Instagram de teste (Profissional → Empresa), depois a da Rose.
 - Fuso dos agendamentos: America/Maceio. Datas em UTC no banco.
-- O gerador do navegador ainda não existe: o layout do cartão segue a especificação abaixo, e o mesmo código de desenho (src/render/layout.js) roda no servidor e na prévia do navegador.
+- O layout do cartão segue o Gerador de Stories 2 (artifact), não as medidas da especificação abaixo: cartão de 600 px escalado por "Tamanho do texto" (0,8 a 1,6), cartão e chamada arrastáveis (pos/cpos), opção "Som do vídeo", CTA vazio por padrão. O mesmo código de desenho (src/render/layout.js) roda no servidor e na prévia do navegador.
+- Fluxo da página: as funcionárias enviam várias fotos e vídeos de uma vez para uma fila da loja (posts com status rascunho); depois preenchem o cartão de um por um e escolhem Postar agora, Agendar ou Baixar story (o servidor gera o JPG/MP4 final).
 - Estilo: ESM, Node 22+, Express 5, testes com node --test, nomes em português.
 
 Objetivo do MVP

@@ -11,6 +11,7 @@ const FONTES = [
   ['Inter-Regular.ttf', 'Inter'],
   ['Inter-SemiBold.ttf', 'Inter'],
   ['Inter-Bold.ttf', 'Inter'],
+  ['Inter-ExtraBold.ttf', 'Inter'],
 ];
 
 let fontesProntas = false;
@@ -47,10 +48,9 @@ export function iniciais(nome = '') {
 export async function renderizarCartao(dados, loja = {}) {
   registrarFontes();
   const d = normalizarCartao(dados, { acc: loja.acc, pag: loja.pag, cta: loja.cta });
-  d.iniciais = iniciais(loja.nome);
   const canvas = createCanvas(W, H);
   const ctx = canvas.getContext('2d');
   const logo = await carregarLogo(loja.logoPath);
-  const cartao = desenharCartao(ctx, d, { logo });
-  return { png: await canvas.encode('png'), cartao, dados: d };
+  const { cartao, chamada } = desenharCartao(ctx, d, { logo, iniciais: iniciais(loja.nome) });
+  return { png: await canvas.encode('png'), cartao, chamada, dados: d };
 }

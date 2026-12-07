@@ -32,11 +32,56 @@ export function postsRepo(db) {
       return desserializar(db.prepare('SELECT * FROM posts WHERE id = ?').get(id));
     },
 
+    /** Posts enviados para publicar (sem os rascunhos), mais novos primeiro. */
     listarDaLoja(storeId, { limite = 30 } = {}) {
       return db
-        .prepare('SELECT * FROM posts WHERE store_id = ? ORDER BY criado_em DESC, id DESC LIMIT ?')
+        .prepare("SELECT * FROM posts WHERE store_id = ? AND status != 'rascunho' ORDER BY criado_em DESC, id DESC LIMIT ?")
         .all(storeId, limite)
         .map(desserializar);
+    },
+
+    /** Fotos e vídeos enviados em lote que ainda esperam o cartão, na ordem de envio. */
+    rascunhos(storeId) {
+      return db
+        .prepare("SELECT * FROM posts WHERE store_id = ? AND status = 'rascunho' ORDER BY id")
+        .all(storeId)
+        .map(desserializar);
+    },
+
+    /** Salva o cartão de um rascunho (salvamento automático da página). */
+    salvarCartao(storeId, id, dadosCartao) {
+      return (
+        db
+          .prepare(
+            `UPDATE posts SET dados_cartao = ?, atualizado_em = ${AGORA}
+             WHERE id = ? AND store_id = ? AND status = 'rascunho'`,
+          )
+          .run(JSON.stringify(dadosCartao), id, storeId).changes === 1
+      );
+    },
+
+    marcarBaixado(storeId, id) {
+      db.prepare(`UPDATE posts SET baixado_em = ${AGORA} WHERE id = ? AND store_id = ?`).run(id, storeId);
+    },
+
+    /** Rascunho → na_fila, com o cartão final e o horário (ou null = agora). */
+    enfileirar(storeId, id, dadosCartao, agendadoPara = null) {
+      return (
+        db
+          .prepare(
+            `UPDATE posts SET status = 'na_fila', dados_cartao = ?, agendado_para = ?, atualizado_em = ${AGORA}
+             WHERE id = ? AND store_id = ? AND status = 'rascunho'`,
+          )
+          .run(JSON.stringify(dadosCartao), agendadoPara, id, storeId).changes === 1
+      );
+    },
+
+    /** Apaga um rascunho. Devolve a linha apagada (para remover os arquivos) ou null. */
+    excluirRascunho(storeId, id) {
+      const post = this.porId(storeId, id);
+      if (!post || post.status !== 'rascunho') return null;
+      db.prepare("DELETE FROM posts WHERE id = ? AND store_id = ? AND status = 'rascunho'").run(id, storeId);
+      return post;
     },
 
     /**
@@ -114,7 +159,12 @@ export function postsRepo(db) {
            WHERE status IN ('rascunho', 'na_fila', 'processando', 'agendado') OR atualizado_em >= ?`,
         )
         .all(desdeIso);
-      return new Set(rows.flatMap((r) => [r.arquivo_original, r.arquivo_final]).filter(Boolean));
+      // O original leva junto a miniatura e a prévia (<original>.thumb.jpg / .prev.jpg).
+      return new Set(
+        rows
+          .flatMap((r) => [r.arquivo_original, `${r.arquivo_original}.thumb.jpg`, `${r.arquivo_original}.prev.jpg`, r.arquivo_final])
+          .filter(Boolean),
+      );
     },
   };
 }
