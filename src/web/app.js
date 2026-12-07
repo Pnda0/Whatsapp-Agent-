@@ -172,8 +172,8 @@ function renderUI() {
     upd();
   })));
   $('formatos').replaceChildren(
-    chip('Estreito', S.formato !== 'largo', () => { S.formato = 'alto'; upd(); }),
-    chip('Largo', S.formato === 'largo', () => { S.formato = 'largo'; upd(); }),
+    chip('Vertical', S.formato !== 'largo', () => { S.formato = 'alto'; upd(); }),
+    chip('Horizontal', S.formato === 'largo', () => { S.formato = 'largo'; upd(); }),
   );
   $('lados').replaceChildren(
     chip('Esquerda', S.lado === 'esq' && !S.pos, () => { S.lado = 'esq'; S.pos = null; S.cpos = null; upd(); }),

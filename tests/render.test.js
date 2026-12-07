@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import { formatarPreco, lerPreco, normalizarCartao, enquadrar, ehPromocao, W, H } from '../src/render/layout.js';
-import { renderizarCartao } from '../src/render/card.js';
+import { createCanvas } from '@napi-rs/canvas';
+import { renderizarCartao, registrarFontes, contextoComFontes, fonteDoServidor } from '../src/render/card.js';
 import { renderizarFoto } from '../src/render/image.js';
 
 test('formata preço como no gerador', () => {
@@ -50,12 +51,13 @@ test('cartão encolhe quando os blocos somem', async () => {
   assert.ok(Math.abs(minimo.cartao.topo + minimo.cartao.altura - (H - 260)) < 0.01);
 });
 
-test('formato estreito ocupa menos largura que o largo', async () => {
+test('formato vertical ocupa menos largura que o horizontal', async () => {
   const dados = { nome: 'Vestido midi com bojo', cores: [{ n: 'Azul', c: '#2a5ca8' }], tams: ['P', 'M', 'G'], preco: '89,90', antigo: '120' };
   const alto = await renderizarCartao(dados);
   const largo = await renderizarCartao({ ...dados, formato: 'largo' });
   assert.equal(normalizarCartao({}).formato, 'alto');
-  assert.ok(alto.cartao.w < largo.cartao.w * 0.7);
+  assert.ok(Math.abs(alto.cartao.w / largo.cartao.w - 420 / 600) < 1e-9);
+  assert.equal(normalizarCartao({ forma: 'horiz' }).formato, 'largo'); // nome usado no gerador
   assert.ok(Math.abs(alto.cartao.topo + alto.cartao.altura - (H - 260)) < 0.01);
 });
 
@@ -80,4 +82,25 @@ test('foto vira JPG 1080×1920', async () => {
   assert.equal(meta.format, 'jpeg');
   assert.equal(meta.width, W);
   assert.equal(meta.height, H);
+});
+
+test('servidor usa o peso certo da Inter (igual à prévia do navegador)', () => {
+  assert.equal(fonteDoServidor('700 28px Inter'), '28px "Inter700"');
+  assert.equal(fonteDoServidor('28px Inter'), '28px "Inter400"');
+  assert.equal(fonteDoServidor('bold 20px Inter'), '20px "Inter700"');
+  assert.equal(fonteDoServidor('500 20px Inter'), '20px "Inter400"');
+  assert.equal(fonteDoServidor('62px "DM Serif Display"'), '62px "DM Serif Display"');
+
+  registrarFontes();
+  const tinta = (font) => {
+    const ctx = contextoComFontes(createCanvas(500, 50).getContext('2d'));
+    ctx.font = font;
+    ctx.fillText('Amarelo Verde TAMANHOS', 5, 35);
+    const px = ctx.getImageData(0, 0, 500, 50).data;
+    let soma = 0;
+    for (let i = 3; i < px.length; i += 4) soma += px[i];
+    return soma;
+  };
+  const pesos = ['28px Inter', '600 28px Inter', '700 28px Inter', '800 28px Inter'].map(tinta);
+  for (let i = 1; i < pesos.length; i++) assert.ok(pesos[i] > pesos[i - 1], 'cada peso tem que ser mais grosso que o anterior');
 });

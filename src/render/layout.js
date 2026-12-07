@@ -20,8 +20,8 @@ const SERIF = '"DM Serif Display"';
 export const CARTAO = { margem: 48, base: 260, topoChamada: 260 };
 
 // Medidas de cada formato antes da escala (`esc`, o "Tamanho do texto").
-//   largo: o cartão do Gerador de Stories 2 (tamanhos à esquerda, preço à direita)
-//   alto:  mais estreito e vertical, ocupa menos da foto (tamanhos e preço empilhados)
+//   alto:  "Vertical" do Gerador de Stories 2 (420 px, tamanhos e preço empilhados; padrão)
+//   largo: "Horizontal" do gerador (600 px, tamanhos à esquerda, preço à direita)
 export const FORMATOS = {
   largo: {
     largura: 600, pad: 38, raio: 34, logo: 120, logoBorda: 28,
@@ -31,11 +31,11 @@ export const FORMATOS = {
     gapCta: 22, cta: 70, raioCta: 18, fonteCta: 30,
   },
   alto: {
-    largura: 380, pad: 30, raio: 28, logo: 96, logoBorda: 22,
-    tipo: 22, blocoTipo: 42, nome: 50, linhaNome: 54, linhasNome: 4,
-    cor: 24, linhaCor: 36, espacoCor: 18, gapCores: 14,
-    empilhado: true, gapMeio: 18, rotulo: 18, tams: 34, blocoTams: 66, gapPreco: 14, preco: 72, blocoPreco: 104,
-    gapCta: 18, cta: 58, raioCta: 16, fonteCta: 25,
+    largura: 420, pad: 38, raio: 34, logo: 120, logoBorda: 28,
+    tipo: 27, blocoTipo: 52, nome: 62, linhaNome: 65, linhasNome: 4,
+    cor: 28, linhaCor: 42, espacoCor: 22, gapCores: 16,
+    empilhado: true, rotulo: 22, tams: 42, blocoTams: 78, gapPreco: 18, linhaSub: 30, preco: 92, blocoPreco: 92,
+    gapCta: 22, cta: 70, raioCta: 18, fonteCta: 30,
   },
 };
 
@@ -97,7 +97,7 @@ export function normalizarCartao(dados = {}, padroes = {}) {
     chamada: texto(dados.chamada).slice(0, 40),
     cta: texto(dados.cta ?? padroes.cta ?? ''),
     lado: dados.lado === 'esq' ? 'esq' : 'dir',
-    formato: dados.formato === 'largo' ? 'largo' : 'alto',
+    formato: dados.formato === 'largo' || dados.forma === 'horiz' ? 'largo' : 'alto', // forma: nome no gerador
     acc,
     zoom: limitar(dados.zoom, 1, 2.5, 1),
     px: limitar(dados.px, -1, 1, 0),
@@ -236,12 +236,14 @@ export function desenharCartao(ctx, d, { logo = null, iniciais = '', placeholder
   if (linha.length) linhasCores.push(linha);
 
   const preco = formatarPreco(d.preco) || (d.preco.trim() ? `R$ ${d.preco.trim()}` : '');
+  const ant = formatarPreco(d.antigo);
+  const sub = ant ? `de ${ant}` : d.pag.trim();
   const temMeio = d.tams.length || preco;
   // Largo: tamanhos à esquerda e preço à direita. Alto: um embaixo do outro.
   const alturaMeio = !temMeio
     ? 0
     : M.empilhado
-      ? M.gapMeio * 2 + 1 + (d.tams.length ? M.blocoTams : 0) + (d.tams.length && preco ? M.gapPreco : 0) + (preco ? M.blocoPreco : 0)
+      ? 20 + 1 + 20 + (d.tams.length ? M.blocoTams : 0) + (preco ? (d.tams.length ? M.gapPreco : 0) + (sub ? M.linhaSub : 0) + M.blocoPreco : 0)
       : 20 + 1 + 20 + 120;
   const h =
     pad + M.blocoTipo + tl.length * M.linhaNome +
@@ -353,8 +355,6 @@ export function desenharCartao(ctx, d, { logo = null, iniciais = '', placeholder
       fs--;
     } while (ctx.measureText(t).width > largura && fs > min);
   };
-  const ant = formatarPreco(d.antigo);
-  const sub = ant ? `de ${ant}` : d.pag.trim();
   const riscar = (x, y, alinhadoDireita) => {
     const tw = ctx.measureText(sub).width;
     ctx.fillRect(alinhadoDireita ? x - tw : x, y, tw, 2);
@@ -362,28 +362,31 @@ export function desenharCartao(ctx, d, { logo = null, iniciais = '', placeholder
 
   // tamanhos e preço
   if (temMeio && M.empilhado) {
-    cy += M.gapMeio;
+    cy += 20;
     ctx.fillStyle = '#e6dfd3';
     ctx.fillRect(pad, cy, iw, 2);
-    cy += M.gapMeio + 1;
+    cy += 21;
     if (d.tams.length) {
       ctx.fillStyle = '#5f5a52';
       ctx.font = `${M.rotulo}px Inter`;
-      ctx.fillText('TAMANHOS', pad, cy);
-      caber(d.tams.join(' · '), 700, M.tams, 18, iw);
+      ctx.fillText('TAMANHOS', pad, cy + 2);
+      caber(d.tams.join(' · '), 700, M.tams, 20, iw);
       ctx.fillStyle = TINTA;
-      ctx.fillText(d.tams.join(' · '), pad, cy + M.rotulo + 8);
+      ctx.fillText(d.tams.join(' · '), pad, cy + 32);
       cy += M.blocoTams;
       if (preco) cy += M.gapPreco;
     }
     if (preco) {
-      ctx.fillStyle = '#5f5a52';
-      ctx.font = `${M.rotulo}px Inter`;
-      if (sub) ctx.fillText(sub, pad, cy);
-      if (ant) riscar(pad, cy + M.rotulo * 0.55, false);
-      caber(preco, 800, M.preco, 36, iw);
+      if (sub) {
+        ctx.fillStyle = '#5f5a52';
+        ctx.font = `${M.rotulo}px Inter`;
+        ctx.fillText(sub, pad, cy + 2);
+        if (ant) riscar(pad, cy + 14, false);
+        cy += M.linhaSub;
+      }
+      caber(preco, 800, M.preco, 40, iw);
       ctx.fillStyle = ant ? acc : TINTA;
-      ctx.fillText(preco, pad, cy + M.rotulo + 6);
+      ctx.fillText(preco, pad, cy);
       cy += M.blocoPreco;
     }
   } else if (temMeio) {
