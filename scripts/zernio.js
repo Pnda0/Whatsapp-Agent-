@@ -78,11 +78,23 @@ async function testar(accountId, foto) {
   const { renderizarFoto } = await import('../src/render/image.js');
   const { createCanvas } = await import('@napi-rs/canvas');
 
+  const hora = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Maceio', hour: '2-digit', minute: '2-digit' });
+  const dadosTeste = {
+    tipo: 'Teste',
+    nome: 'Story de teste automático',
+    cores: [{ n: 'Dourado', c: '#8a6420' }],
+    tams: ['P', 'M', 'G'],
+    preco: '99,90',
+    chamada: `Teste das ${hora}`,
+  };
+  const lojaTeste = { nome: conta.displayName || conta.username, pag: 'Pix ou dinheiro', cta: 'Manda cor + tamanho' };
+
   let entrada;
   if (foto) {
     if (!fs.existsSync(foto) || !fs.statSync(foto).isFile()) {
-      throw new Error(`Foto não encontrada: ${foto}\nSe o caminho tiver espaços, use aspas e inclua a extensão (ex.: "C:\\pasta\\minha foto.jpg").`);
+      throw new Error(`Arquivo não encontrado: ${foto}\nSe o caminho tiver espaços, use aspas e inclua a extensão (ex.: "C:\\pasta\\minha foto.jpg").`);
     }
+    if (/\.(mp4|mov|m4v|webm)$/i.test(foto)) return testarVideo(conta, foto, dadosTeste, lojaTeste);
     entrada = fs.readFileSync(foto);
   } else {
     const c = createCanvas(1080, 1920);
@@ -95,30 +107,33 @@ async function testar(accountId, foto) {
     entrada = await c.encode('jpeg', 90);
   }
 
-  const hora = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/Maceio', hour: '2-digit', minute: '2-digit' });
-  const jpg = await renderizarFoto(
-    entrada,
-    {
-      tipo: 'Teste',
-      nome: 'Story de teste automático',
-      cores: [{ n: 'Dourado', c: '#8a6420' }],
-      tams: ['P', 'M', 'G'],
-      preco: '99,90',
-      chamada: `Teste das ${hora}`,
-    },
-    { nome: conta.displayName || conta.username, pag: 'Pix ou dinheiro', cta: 'Manda cor + tamanho' },
-  );
+  const jpg = await renderizarFoto(entrada, dadosTeste, lojaTeste);
   fs.mkdirSync('out', { recursive: true });
   fs.writeFileSync('out/teste-zernio.jpg', jpg);
   console.log(`Story renderizado (${(jpg.length / 1024).toFixed(0)} KB, cópia em out/teste-zernio.jpg). Enviando...`);
+  await publicarEAcompanhar(conta, jpg, 'image');
+}
 
-  const url = await zernio.enviarMidia(jpg, { nomeArquivo: `story-${Date.now()}.jpg`, contentType: 'image/jpeg' });
+async function testarVideo(conta, arquivo, dados, loja) {
+  const { renderizarVideo } = await import('../src/render/video.js');
+  console.log('Processando o vídeo (ffmpeg)...');
+  const info = await renderizarVideo(arquivo, 'out/teste-zernio.mp4', dados, loja);
+  console.log(
+    `Story renderizado (${(info.bytes / 1048576).toFixed(1)} MB, ${info.duracao.toFixed(1)} s${info.cortado ? ', cortado em 60 s' : ''}, cópia em out/teste-zernio.mp4). Enviando...`,
+  );
+  await publicarEAcompanhar(conta, fs.readFileSync('out/teste-zernio.mp4'), 'video');
+}
+
+async function publicarEAcompanhar(conta, buffer, tipoMidia) {
+  const accountId = conta._id;
+  const ext = tipoMidia === 'video' ? 'mp4' : 'jpg';
+  const url = await zernio.enviarMidia(buffer, { nomeArquivo: `story-${Date.now()}.${ext}`, contentType: tipoMidia === 'video' ? 'video/mp4' : 'image/jpeg' });
   console.log(`Mídia enviada. Publicando story em @${conta.username}...`);
-  let post = await zernio.criarStory({ accountId, mediaUrl: url, tipoMidia: 'image' });
+  let post = await zernio.criarStory({ accountId, mediaUrl: url, tipoMidia });
   console.log(`Post Zernio ${post._id}: ${post.status}`);
 
-  // Acompanha até terminar (máx. ~2 min).
-  for (let i = 0; i < 24; i++) {
+  // Acompanha até terminar (máx. ~5 min; vídeo demora mais no Instagram).
+  for (let i = 0; i < 60; i++) {
     const r = resumirPost(post, accountId);
     if (r.status === 'publicado') {
       console.log(`\n✅ Publicado! id no Instagram: ${r.igMediaId ?? '?'}${r.url ? `  ${r.url}` : ''}`);

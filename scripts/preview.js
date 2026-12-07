@@ -1,12 +1,15 @@
 // Gera stories de exemplo em out/ para comparar com o layout.
 //   npm run preview
 //   npm run preview -- --foto C:\fotos\vestido.jpg --loja rose-confeccoes --dados cartao.json
+//   npm run preview -- --video teste              (vídeo de barras coloridas)
+//   npm run preview -- --video C:\videos\peca.mp4
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { createCanvas } from '@napi-rs/canvas';
 import { renderizarFoto } from '../src/render/image.js';
 import { renderizarCartao } from '../src/render/card.js';
+import { renderizarVideo, gerarVideoTeste } from '../src/render/video.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const OUT = path.join(ROOT, 'out');
@@ -17,6 +20,7 @@ const { values: args } = parseArgs({
     loja: { type: 'string', default: 'rose-confeccoes' },
     nome: { type: 'string', default: 'Rose Confecções' },
     dados: { type: 'string' },
+    video: { type: 'string' },
   },
 });
 
@@ -107,6 +111,15 @@ for (const [nome, extra] of Object.entries(variacoes)) {
   const jpg = await renderizarFoto(foto, dados, loja);
   fs.writeFileSync(path.join(OUT, `preview-${nome}.jpg`), jpg);
   console.log(`out/preview-${nome}.jpg  ${(jpg.length / 1024).toFixed(0)} KB  ${Date.now() - inicio} ms`);
+}
+
+if (args.video) {
+  const entrada = args.video === 'teste' ? await gerarVideoTeste(path.join(OUT, 'video-teste-original.mp4'), { segundos: 6 }) : args.video;
+  const inicio = Date.now();
+  const info = await renderizarVideo(entrada, path.join(OUT, 'preview-video.mp4'), base, loja);
+  console.log(
+    `out/preview-video.mp4  ${(info.bytes / 1048576).toFixed(1)} MB  ${info.duracao.toFixed(1)} s  ${Date.now() - inicio} ms${info.cortado ? '  (cortado em 60 s)' : ''}`,
+  );
 }
 
 const { png } = await renderizarCartao(base, loja);
