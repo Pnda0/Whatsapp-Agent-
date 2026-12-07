@@ -49,6 +49,8 @@ export function carregarConfig(env = process.env) {
     port,
     publicBaseUrl,
     timezone: env.TZ_LOJAS || 'America/Maceio',
+    // Instagram aceita 100 posts por conta em 24 h; deixamos folga.
+    limiteDiario: Number(env.LIMITE_DIARIO_STORIES || 95),
     tokenKey,
     sessionSecret: env.SESSION_SECRET,
     databasePath: path.resolve(ROOT, env.DATABASE_PATH || './data/app.db'),

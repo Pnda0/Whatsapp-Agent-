@@ -16,7 +16,9 @@
     "genkeys": "node scripts/genkeys.js",
     "test": "node --test \"tests/**/*.test.js\"",
     "preview": "node scripts/preview.js",
-    "zernio": "node scripts/zernio.js"
+    "zernio": "node scripts/zernio.js",
+    "post:add": "node scripts/post-add.js",
+    "post:list": "node scripts/post-list.js"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.2.1",

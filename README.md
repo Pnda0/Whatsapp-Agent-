@@ -11,9 +11,9 @@ Primeiro cliente: Rose Confecções (Lagarto/SE). O sistema é multi-loja desde 
 | 1 | Esqueleto: Express, config, SQLite, cadastro de loja | ✅ |
 | 2 | Render de foto (`card.js`, `image.js`, `npm run preview`) | ✅ |
 | 3 | Render de vídeo (ffmpeg) | ✅ |
-| 4 | Envio da mídia final ao Zernio + limpeza local após 48 h | — |
-| 5 | Conexão do Instagram (via Zernio) e publicação de story | — |
-| 6 | Fila, agendamento e limite diário | — |
+| 4 | Envio da mídia final ao Zernio + limpeza local após 48 h | ✅ |
+| 5 | Conexão do Instagram (via Zernio) e publicação de story | ✅ (conexão pelo `npm run zernio`; pela página na etapa 7) |
+| 6 | Fila, agendamento e limite diário | ✅ |
 | 7 | Página da funcionária (PIN, envio, agendamento, status) | — |
 | 8 | Deploy (Docker com ffmpeg, HTTPS) | — |
 
@@ -57,7 +57,7 @@ npm run preview                                         # 4 variações com uma 
 npm run preview -- --foto C:\fotos\vestido.jpg          # com uma foto sua
 npm run preview -- --foto vestido.jpg --dados cartao.json
 npm run preview -- --video teste                       # vídeo de teste (barras coloridas)
-npm run preview -- --video C:ideospeca.mp4             # com um vídeo seu
+npm run preview -- --video C:\videos\peca.mp4            # com um vídeo seu
 ```
 
 Os arquivos saem em `out/`. O desenho do cartão fica em [src/render/layout.js](src/render/layout.js), e o mesmo arquivo vai rodar na prévia do navegador, para a prévia e o story final saírem iguais. Sem `assets/stores/<slug>/logo.png`, o logo vira as iniciais da loja.
@@ -124,3 +124,34 @@ O vídeo final sai em MP4 H.264 (yuv420p), AAC, 30 fps, 1080×1920, com `+fastst
 - duração de 3 a 60 s (acima de 60 s, o vídeo é cortado; abaixo de 3 s, é recusado);
 - até 100 MB;
 - vídeo sem áudio ganha uma trilha muda.
+
+## Fila e agendamento
+
+O worker roda junto com o servidor (`npm run dev`) e olha a fila a cada 5 s.
+
+| Status | Significado |
+|---|---|
+| `na_fila` | Esperando o worker (ou a próxima tentativa, com o motivo em `erro_msg`) |
+| `processando` | Gerando o story ou publicando agora |
+| `agendado` | Story pronto e entregue ao Zernio com o horário. Sai mesmo com o servidor desligado. |
+| `publicado` | No ar no Instagram |
+| `erro` | Falhou; o motivo fica em `erro_msg`, em português |
+| `cancelado` | Cancelado pela loja |
+
+- **Agendados vão logo ao Zernio.** O story é renderizado e enviado assim que entra na fila, com o horário marcado (`scheduledFor`). Dá para cancelar até 1 minuto antes.
+- **Erros temporários** (instabilidade, limite de requisições, sem internet) voltam para a fila e tentam de novo em 1, 5, 15 e 30 minutos. Na 5ª falha, viram `erro`.
+- **Erros de conta** (Instagram desconectado, conta sem permissão, mídia recusada) viram `erro` na hora, sem repetir. Um post com erro não trava os outros.
+- **Limite diário:** o Instagram aceita 100 posts por conta em 24 h. A fila para em `LIMITE_DIARIO_STORIES` (padrão 95) e tenta de novo 1 hora depois.
+- **Servidor reiniciou no meio:** posts presos em `processando` por mais de 10 minutos voltam para a fila. A chave de idempotência evita story duplicado.
+- **Limpeza:** os arquivos em `data/media/` são apagados 48 h depois que o post termina. Posts na fila ou agendados nunca têm os arquivos apagados.
+
+Enquanto a página não fica pronta, dá para usar a fila pelo terminal:
+
+```bash
+npm run zernio -- vincular <slug-da-loja> <accountId>     # liga a loja à conta do Zernio (uma vez)
+npm run post:add -- --loja <slug> --arquivo C:\fotos\peca.jpg
+npm run post:add -- --loja <slug> --arquivo peca.mp4 --agendar "2026-12-07 18:30"
+npm run post:list -- --loja <slug>
+```
+
+O horário de `--agendar` é o da loja (`TZ_LOJAS`, padrão `America/Maceio`).

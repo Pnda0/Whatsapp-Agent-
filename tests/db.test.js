@@ -46,14 +46,15 @@ test('posts são isolados por loja e a fila respeita o agendamento', () => {
   const b = stores.criar({ slug: 'b', nome: 'B', pin: '1234' });
   const cartao = { tipo: 'Novidade', nome: 'Vestido' };
   const agora = posts.criar({ storeId: a.id, tipoMidia: 'image', arquivoOriginal: 'x.jpg', dadosCartao: cartao });
-  posts.criar({ storeId: a.id, tipoMidia: 'image', arquivoOriginal: 'y.jpg', dadosCartao: cartao, agendadoPara: '2099-01-01T00:00:00.000Z' });
+  const depois = posts.criar({ storeId: a.id, tipoMidia: 'image', arquivoOriginal: 'y.jpg', dadosCartao: cartao, agendadoPara: '2099-01-01T00:00:00.000Z' });
 
   assert.equal(posts.porId(b.id, agora.id), null);
   assert.equal(posts.listarDaLoja(a.id).length, 2);
   assert.deepEqual(posts.porId(a.id, agora.id).dados_cartao, cartao);
 
+  // Agendados também entram logo: vão ao Zernio com o horário marcado. Os sem horário vêm primeiro.
   const prontos = posts.prontosParaProcessar(new Date().toISOString());
-  assert.deepEqual(prontos.map((p) => p.id), [agora.id]);
+  assert.deepEqual(prontos.map((p) => p.id), [agora.id, depois.id]);
 
   assert.equal(posts.mudarStatus(agora.id, 'na_fila', 'processando'), true);
   assert.equal(posts.mudarStatus(agora.id, 'na_fila', 'processando'), false);

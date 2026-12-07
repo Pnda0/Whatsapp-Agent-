@@ -1,10 +1,17 @@
-// Servidor HTTP. Nesta etapa: saúde, página placeholder e tratamento de erros.
+// Servidor HTTP + worker da fila.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { config } from './config/index.js';
 import { db, fecharBanco } from './db/index.js';
+import { postsRepo } from './db/repos/posts.js';
+import { storesRepo } from './db/repos/stores.js';
 import { log } from './lib/logger.js';
+import { publicador } from './publish/index.js';
+import { criarWorker } from './queue/worker.js';
+import { renderizarFoto } from './render/image.js';
+import { renderizarVideo } from './render/video.js';
+import { armazenamento } from './storage/index.js';
 
 export function criarApp() {
   const app = express();
@@ -30,6 +37,21 @@ export function criarApp() {
   return app;
 }
 
+function criarWorkerPadrao(cfg) {
+  return criarWorker({
+    posts: postsRepo(db()),
+    stores: storesRepo(db(), { tokenKey: cfg.tokenKey }),
+    armazenamento: armazenamento(),
+    publicador,
+    renderizarFoto,
+    renderizarVideo,
+    raiz: cfg.root,
+    timezone: cfg.timezone,
+    limiteDiario: cfg.limiteDiario,
+    log,
+  });
+}
+
 function iniciar() {
   const cfg = config();
   db(); // abre e migra
@@ -37,8 +59,17 @@ function iniciar() {
     log.info(`servidor no ar em http://localhost:${cfg.port}`, { publicBaseUrl: cfg.publicBaseUrl });
   });
 
+  const worker = criarWorkerPadrao(cfg);
+  if (cfg.zernioApiKey) {
+    worker.iniciar();
+    log.info('fila: worker iniciado');
+  } else {
+    log.warn('fila: ZERNIO_API_KEY ausente, worker parado (nada será publicado)');
+  }
+
   const desligar = (sinal) => {
     log.info(`recebi ${sinal}, encerrando`);
+    worker.parar();
     server.close(() => {
       fecharBanco();
       process.exit(0);
