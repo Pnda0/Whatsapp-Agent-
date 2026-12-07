@@ -50,6 +50,15 @@ test('cartão encolhe quando os blocos somem', async () => {
   assert.ok(Math.abs(minimo.cartao.topo + minimo.cartao.altura - (H - 260)) < 0.01);
 });
 
+test('formato estreito ocupa menos largura que o largo', async () => {
+  const dados = { nome: 'Vestido midi com bojo', cores: [{ n: 'Azul', c: '#2a5ca8' }], tams: ['P', 'M', 'G'], preco: '89,90', antigo: '120' };
+  const alto = await renderizarCartao(dados);
+  const largo = await renderizarCartao({ ...dados, formato: 'largo' });
+  assert.equal(normalizarCartao({}).formato, 'alto');
+  assert.ok(alto.cartao.w < largo.cartao.w * 0.7);
+  assert.ok(Math.abs(alto.cartao.topo + alto.cartao.altura - (H - 260)) < 0.01);
+});
+
 test('cartão arrastado respeita a posição e fica dentro da tela', async () => {
   const { cartao } = await renderizarCartao({ nome: 'Vestido', pos: { x: 100, y: 400 } });
   assert.equal(cartao.x, 100);

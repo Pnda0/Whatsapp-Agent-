@@ -12,7 +12,7 @@ const PRESETS = [['Preto', '#1c1a17'], ['Branco', '#ffffff'], ['Bege', '#d9c4a3'
 const TAMS = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'Único'];
 const ACCS = [['Dourado', '#8a6420'], ['Preto', '#1c1a17'], ['Vinho', '#7d2638'], ['Verde', '#1d6b45']];
 // Campos que passam de uma peça para a próxima (a funcionária não precisa repetir).
-const FIXOS = ['tipo', 'pag', 'lado', 'acc', 'esc', 'som'];
+const FIXOS = ['tipo', 'pag', 'lado', 'formato', 'acc', 'esc', 'som'];
 const STATUS = { na_fila: 'Na fila', processando: 'Publicando…', agendado: 'Agendado', publicado: 'Publicado', erro: 'Erro', cancelado: 'Cancelado' };
 
 let LOJA = null;
@@ -171,6 +171,10 @@ function renderUI() {
     S.tams = S.tams.includes(t) ? S.tams.filter((x) => x !== t) : TAMS.filter((x) => x === t || S.tams.includes(x));
     upd();
   })));
+  $('formatos').replaceChildren(
+    chip('Estreito', S.formato !== 'largo', () => { S.formato = 'alto'; upd(); }),
+    chip('Largo', S.formato === 'largo', () => { S.formato = 'largo'; upd(); }),
+  );
   $('lados').replaceChildren(
     chip('Esquerda', S.lado === 'esq' && !S.pos, () => { S.lado = 'esq'; S.pos = null; S.cpos = null; upd(); }),
     chip('Direita', S.lado === 'dir' && !S.pos, () => { S.lado = 'dir'; S.pos = null; S.cpos = null; upd(); }),
@@ -201,7 +205,7 @@ for (const k of ['tipo', 'nome', 'preco', 'antigo', 'pag', 'chamada']) {
 for (const k of ['zoom', 'esc']) $(k).addEventListener('input', (e) => { S[k] = +e.target.value; sync(); });
 $('posReset').onclick = () => { S.pos = null; S.cpos = null; upd(); };
 $('som').addEventListener('change', (e) => { S.som = e.target.checked; sync(); });
-$('reset').onclick = () => { S = { ...DEF, lado: S.lado, acc: S.acc, pag: S.pag, cta: S.cta, cores: [], tams: [] }; upd(); };
+$('reset').onclick = () => { S = { ...DEF, lado: S.lado, formato: S.formato, acc: S.acc, pag: S.pag, cta: S.cta, cores: [], tams: [] }; upd(); };
 $('form').addEventListener('submit', (e) => e.preventDefault());
 
 // Salvamento automático do cartão do rascunho (outra funcionária pode continuar de outro celular).
@@ -765,7 +769,7 @@ async function iniciar() {
   LOJA = me.loja;
   TZ = me.timezone;
   LIMITES = me.limites;
-  DEF = { tipo: 'Novidade', nome: '', cores: [], tams: [], preco: '', antigo: '', pag: LOJA.pag || 'Pix ou dinheiro', chamada: '', cta: '', lado: 'dir', acc: LOJA.acc || '#8a6420', zoom: 1, px: 0, py: 0, som: true, esc: 1.2, pos: null, cpos: null };
+  DEF = { tipo: 'Novidade', nome: '', cores: [], tams: [], preco: '', antigo: '', pag: LOJA.pag || 'Pix ou dinheiro', chamada: '', cta: '', lado: 'dir', formato: 'alto', acc: LOJA.acc || '#8a6420', zoom: 1, px: 0, py: 0, som: true, esc: 1.2, pos: null, cpos: null };
   S = estadoDe(null);
   iniciais = iniciaisDe(LOJA.nome);
   localStorage.setItem('loja-slug', LOJA.slug);
