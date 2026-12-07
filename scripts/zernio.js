@@ -4,6 +4,7 @@
 //   npm run zernio -- conectar <profileId>            gera o link para conectar o Instagram
 //   npm run zernio -- vincular <slug> <accountId>     liga a conta a uma loja do banco
 //   npm run zernio -- testar <accountId> [foto.jpg]   PUBLICA um story de teste agora
+//   npm run zernio -- inbox <accountId> [n]           só lê: últimas conversas do Direct (JSON em out/)
 import 'dotenv/config';
 import fs from 'node:fs';
 import { criarClienteZernio, resumirPost, validarContaBusiness } from '../src/publish/zernio.js';
@@ -71,6 +72,35 @@ async function vincular(slug, accountId) {
   });
   db.close();
   console.log(`Loja ${loja.nome} (${slug}) ligada a @${conta.username} pelo Zernio.`);
+}
+
+// Só leitura: baixa as conversas recentes do Direct e as últimas mensagens de cada uma,
+// e salva o JSON bruto em out/ (fora do git) para ver o formato, principalmente se a
+// resposta a um story diz qual story foi respondido.
+async function inbox(accountId, qtd = '5') {
+  if (!accountId) throw new Error('Informe o accountId (veja com: npm run zernio -- status)');
+  const q = new URLSearchParams({ accountId, platform: 'instagram', limit: '20' });
+  const conversas = (await zernio.chamar('GET', `/inbox/conversations?${q}`)).json;
+  const listaConversas = lista(conversas, 'conversations');
+  console.log(`Conversas: ${listaConversas.length}`);
+
+  const mensagens = {};
+  for (const c of listaConversas.slice(0, Number(qtd) || 5)) {
+    const id = c._id || c.id;
+    const json = (await zernio.chamar('GET', `/inbox/conversations/${encodeURIComponent(id)}/messages?${new URLSearchParams({ accountId, limit: '10' })}`)).json;
+    mensagens[id] = json;
+    const msgs = lista(json, 'messages');
+    console.log(`\n— conversa ${id} (${msgs.length} mensagens)`);
+    for (const m of msgs) {
+      const anexos = (m.attachments || []).map((a) => a.type + (a.originalType ? `/${a.originalType}` : '')).join(', ');
+      console.log(`  ${m.direction === 'outgoing' ? '→' : '←'} ${String(m.text ?? '').slice(0, 80)}${anexos ? `  [anexos: ${anexos}]` : ''}`);
+    }
+  }
+
+  fs.mkdirSync('out', { recursive: true });
+  const arquivo = `out/inbox-${Date.now()}.json`;
+  fs.writeFileSync(arquivo, JSON.stringify({ conversas, mensagens }, null, 2));
+  console.log(`\nJSON completo salvo em ${arquivo} (tem nomes de clientes: não compartilhe fora daqui).`);
 }
 
 async function testar(accountId, foto) {
@@ -150,7 +180,7 @@ async function publicarEAcompanhar(conta, buffer, tipoMidia) {
 try {
   if (!process.env.ZERNIO_API_KEY) throw new Error('ZERNIO_API_KEY não está no .env.');
   const [cmd = 'status', a, b] = process.argv.slice(2);
-  const comandos = { status, perfil: () => criarPerfil(a), conectar: () => conectar(a), vincular: () => vincular(a, b), testar: () => testar(a, b) };
+  const comandos = { status, perfil: () => criarPerfil(a), conectar: () => conectar(a), vincular: () => vincular(a, b), testar: () => testar(a, b), inbox: () => inbox(a, b) };
   if (!comandos[cmd]) throw new Error(`Comando desconhecido: ${cmd}. Use: ${Object.keys(comandos).join(', ')}.`);
   await comandos[cmd]();
 } catch (e) {
