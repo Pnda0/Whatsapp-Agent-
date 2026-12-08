@@ -28,6 +28,13 @@ export function postsRepo(db) {
     },
 
     /** Só para o worker (sem filtro de loja). */
+    /** Story publicado desta loja pelo id do Instagram (o mesmo que chega nas respostas do Direct). */
+    porIgMediaId(storeId, igMediaId) {
+      return desserializar(
+        db.prepare("SELECT * FROM posts WHERE store_id = ? AND ig_media_id = ? AND status = 'publicado'").get(storeId, String(igMediaId)),
+      );
+    },
+
     porIdInterno(id) {
       return desserializar(db.prepare('SELECT * FROM posts WHERE id = ?').get(id));
     },

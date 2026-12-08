@@ -17,6 +17,9 @@ import { gerarDerivados } from './render/miniatura.js';
 import { criarRotasApi } from './http/rotas.js';
 import { criarSessoes, criarLimiteLogin } from './http/sessao.js';
 import { criarLeitorDeCores, criarLimiteIA } from './ia/cores.js';
+import { criarRoboDirect } from './direct/robo.js';
+import { directRepo } from './db/repos/direct.js';
+import { criarClienteZernio } from './publish/zernio.js';
 
 export function criarApp(cfg = config()) {
   const app = express();
@@ -91,9 +94,20 @@ function iniciar() {
   });
 
   const worker = criarWorkerPadrao(cfg);
+  // Robô do Direct: só age nas lojas com resposta_auto = ensaio ou ligado (npm run direct).
+  const robo = cfg.zernioApiKey
+    ? criarRoboDirect({
+        stores: storesRepo(db(), { tokenKey: cfg.tokenKey }),
+        posts: postsRepo(db()),
+        direct: directRepo(db()),
+        zernio: criarClienteZernio({ apiKey: cfg.zernioApiKey }),
+        log,
+      })
+    : null;
   if (cfg.zernioApiKey) {
     worker.iniciar();
-    log.info('fila: worker iniciado');
+    robo.iniciar();
+    log.info('fila: worker iniciado; robô do Direct vigiando as lojas com resposta automática');
   } else {
     log.warn('fila: ZERNIO_API_KEY ausente, worker parado (nada será publicado)');
   }
@@ -101,6 +115,7 @@ function iniciar() {
   const desligar = (sinal) => {
     log.info(`recebi ${sinal}, encerrando`);
     worker.parar();
+    robo?.parar();
     server.close(() => {
       fecharBanco();
       process.exit(0);

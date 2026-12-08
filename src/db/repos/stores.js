@@ -7,7 +7,7 @@ const SLUG_VALIDO = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 // Colunas seguras para devolver (sem pin_hash e sem token).
 const PUBLICAS = `id, slug, nome, ativo, logo_path, cor_destaque_padrao, pagamento_padrao, cta_padrao,
   publicador, ig_user_id, ig_username, ig_account_type, token_expira_em,
-  zernio_profile_id, zernio_account_id, criado_em, atualizado_em`;
+  zernio_profile_id, zernio_account_id, resposta_auto, criado_em, atualizado_em`;
 
 export function storesRepo(db, { tokenKey }) {
   return {
@@ -76,6 +76,12 @@ export function storesRepo(db, { tokenKey }) {
         zernio_profile_id: zernioProfileId ?? null,
         zernio_account_id: zernioAccountId ?? null,
       });
+    },
+
+    /** Respostas automáticas no Direct: desligado | ensaio | ligado. */
+    mudarRespostaAuto(id, modo) {
+      if (!['desligado', 'ensaio', 'ligado'].includes(modo)) throw new Error('Modo inválido: use desligado, ensaio ou ligado.');
+      db.prepare(`UPDATE stores SET resposta_auto = ?, atualizado_em = ${AGORA} WHERE id = ?`).run(modo, id);
     },
 
     getAccessToken(id) {

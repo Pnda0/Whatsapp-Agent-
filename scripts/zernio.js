@@ -93,7 +93,8 @@ async function inbox(accountId, qtd = '5') {
     console.log(`\n— conversa ${id} (${msgs.length} mensagens)`);
     for (const m of msgs) {
       const anexos = (m.attachments || []).map((a) => a.type + (a.originalType ? `/${a.originalType}` : '')).join(', ');
-      console.log(`  ${m.direction === 'outgoing' ? '→' : '←'} ${String(m.text ?? '').slice(0, 80)}${anexos ? `  [anexos: ${anexos}]` : ''}`);
+      const story = m.storyReply?.storyId ? `  [resposta ao story ${m.storyReply.storyId}]` : '';
+      console.log(`  ${m.direction === 'outgoing' ? '→' : '←'} ${String(m.message ?? m.text ?? '').slice(0, 80)}${story}${anexos ? `  [anexos: ${anexos}]` : ''}`);
     }
   }
 

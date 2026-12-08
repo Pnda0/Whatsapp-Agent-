@@ -159,6 +159,31 @@ export function criarClienteZernio({ apiKey, fetchImpl = fetch, base = BASE } = 
       return json.post;
     },
 
+    // --- Direct (caixa de entrada) ---------------------------------------------------
+
+    /** Conversas mais recentes do Direct da conta. */
+    async listarConversas(accountId, { limite = 20 } = {}) {
+      const q = new URLSearchParams({ accountId, platform: 'instagram', limit: String(limite) });
+      const { json } = await chamar('GET', `/inbox/conversations?${q}`);
+      return json.data || json.conversations || [];
+    },
+
+    /** Últimas mensagens de uma conversa (campos: id, message, direction, createdAt, storyReply.storyId...). */
+    async listarMensagens(conversaId, accountId, { limite = 20 } = {}) {
+      const q = new URLSearchParams({ accountId, limit: String(limite) });
+      const { json } = await chamar('GET', `/inbox/conversations/${encodeURIComponent(conversaId)}/messages?${q}`);
+      return json.messages || json.data || [];
+    },
+
+    /** Envia uma mensagem na conversa. A mesma idempotencyKey nunca envia duas vezes. */
+    async enviarMensagem({ conversaId, accountId, texto, idempotencyKey }) {
+      const { json } = await chamar('POST', `/inbox/conversations/${encodeURIComponent(conversaId)}/messages`, {
+        corpo: { accountId, message: texto },
+        idempotencyKey,
+      });
+      return json;
+    },
+
     async obterConta(accountId) {
       const { json } = await chamar('GET', '/accounts');
       const contas = json.accounts || json;

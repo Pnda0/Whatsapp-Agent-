@@ -19,7 +19,8 @@
     "zernio": "node scripts/zernio.js",
     "post:add": "node scripts/post-add.js",
     "post:list": "node scripts/post-list.js",
-    "cores": "node scripts/cores.js"
+    "cores": "node scripts/cores.js",
+    "direct": "node scripts/direct.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",

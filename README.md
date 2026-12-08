@@ -110,6 +110,43 @@ Quando uma foto entra na fila, a página pede ao Claude Haiku 5.5 as cores da pe
 
   Mostra as cores de cada foto e o custo total.
 
+## Respostas automáticas no Direct
+
+Quando uma cliente responde um story com uma pergunta simples ("tem G?", "tem vermelho?", "quanto?"), o robô responde sozinho com os dados do cartão daquele story:
+
+| Cliente | Robô |
+|---|---|
+| tem G? | Tem sim! Essa peça tem no G 😊 |
+| tem GG? | No GG não tem 😕 Essa peça veio em P, M e G. |
+| tem vermelho? | Em vermelho não tem 😕 Essa peça veio em Amarelo, Verde água e Rosa bebê. |
+| quanto? | De R$ 158 por R$ 150 (Pix ou dinheiro). |
+
+O Zernio informa a qual story a mensagem responde (`storyReply.storyId`), e esse é o mesmo ID guardado ao publicar (`posts.ig_media_id`). Por isso o robô sabe de qual peça a cliente está falando, mesmo com vários stories no ar. O servidor consulta a caixa de entrada a cada 30 segundos, sem webhook, então não precisa de endereço público.
+
+**Na dúvida, ele não responde:**
+- não responde se a mensagem tiver qualquer palavra que ele não conhece ("tem G? entrega em Aracaju?");
+- não responde se o cartão não tiver a informação, por exemplo um story sem tamanhos;
+- não responde se a cor pedida for parecida mas não igual (azul bebê × azul marinho).
+
+**Outros limites:**
+- Fica quieto na conversa assim que alguém da loja escreve.
+- Responde no máximo 3 vezes por conversa.
+- Ignora mensagens com mais de 1 hora.
+- Nunca responde duas vezes a mesma mensagem.
+
+**Comandos:**
+
+```bash
+npm run direct -- modo rose-confeccoes ensaio    # registra o que responderia, sem enviar
+npm run direct -- modo rose-confeccoes ligado    # envia de verdade
+npm run direct -- modo rose-confeccoes desligado
+npm run direct -- rodar rose-confeccoes          # roda uma vez agora e mostra as decisões
+npm run direct -- historico rose-confeccoes      # o que o robô fez e por quê
+npm run direct -- testar 6 "tem vermelho?"       # o que responderia para o post 6
+```
+
+Toda loja começa **desligada**.
+
 ## Servidor em casa (Tailscale Funnel)
 
 O servidor roda num PC de casa que fica ligado. O [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) dá a ele um endereço HTTPS fixo e grátis (`https://<nome-do-pc>.<sua-rede>.ts.net`), sem domínio e sem abrir porta no roteador. É por esse endereço que as funcionárias abrem a página no celular, de qualquer lugar.
@@ -168,6 +205,7 @@ src/
   render/              layout.js (desenho compartilhado), card.js (PNG do cartão), image.js (foto → JPG), video.js (vídeo → MP4)
   lib/                 cifragem (AES-256-GCM, scrypt) e logger que esconde segredos
   ia/                  cores da peça lidas da foto (Claude Haiku)
+  direct/              robô de respostas do Direct (entender.js: pergunta → resposta; robo.js: regras e envio)
   http/                sessão por PIN (cookie assinado) e rotas /api da página
   web/                 página da funcionária (index.html, app.js, app.css)
 scripts/               store:add, genkeys, preview
