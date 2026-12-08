@@ -35,6 +35,27 @@ export function postsRepo(db) {
       );
     },
 
+    salvarFotoHash(id, hash) {
+      db.prepare('UPDATE posts SET foto_hash = ? WHERE id = ?').run(hash, id);
+    },
+
+    /** Posts da loja com impressão digital, mais novos primeiro (para achar foto repetida). */
+    comFotoHash(storeId, excetoId, limite = 500) {
+      return db
+        .prepare('SELECT * FROM posts WHERE store_id = ? AND id != ? AND foto_hash IS NOT NULL ORDER BY id DESC LIMIT ?')
+        .all(storeId, excetoId, limite)
+        .map(desserializar);
+    },
+
+    /** Posts antigos ainda sem impressão digital (para calcular uma vez). */
+    semFotoHash(storeId, limite = 50) {
+      return db.prepare('SELECT * FROM posts WHERE store_id = ? AND foto_hash IS NULL ORDER BY id DESC LIMIT ?').all(storeId, limite).map(desserializar);
+    },
+
+    marcarCopiado(id, deId) {
+      db.prepare('UPDATE posts SET copiado_de = ? WHERE id = ?').run(deId, id);
+    },
+
     porIdInterno(id) {
       return desserializar(db.prepare('SELECT * FROM posts WHERE id = ?').get(id));
     },

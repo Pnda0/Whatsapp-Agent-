@@ -461,6 +461,7 @@ async function selecionar(id) {
   const naoPreenchido = atual && (!atual.dados || !Object.keys(atual.dados).length);
   S = estadoDe(atual?.dados);
   notaIa();
+  $('notaCopia').hidden = !atual?.copiado_de;
   if (naoPreenchido && !coresTentadas.has(atual.id)) lerCoresDaFoto({ auto: true });
   $('out').replaceChildren();
   $('agenda').hidden = true;
@@ -527,6 +528,7 @@ $('arquivos').addEventListener('change', async (e) => {
   const erros = [];
   $('envio').hidden = false;
   $('envioErros').replaceChildren();
+  let copiados = 0;
   for (const [i, f] of lista.entries()) {
     const rotulo = `Enviando ${i + 1} de ${lista.length}`;
     $('envioTxt').textContent = rotulo + '…';
@@ -541,6 +543,7 @@ $('arquivos').addEventListener('change', async (e) => {
         $('envioBarra').style.width = `${((i + p) / lista.length) * 100}%`;
       });
       rascunhos.push(...criados);
+      copiados += criados.filter((p) => p.copiado_de).length;
       if (!atual) await selecionar(criados[0].id);
       else renderFila();
     } catch (err) {
@@ -550,7 +553,8 @@ $('arquivos').addEventListener('change', async (e) => {
   $('envio').hidden = true;
   $('envioErros').replaceChildren(...erros.map((t) => Object.assign(document.createElement('li'), { textContent: t })));
   const ok = lista.length - erros.length;
-  if (ok) toast(`${ok} ${ok === 1 ? 'arquivo entrou' : 'arquivos entraram'} na fila.`);
+  const repetidas = copiados ? ` ${copiados === 1 ? '1 foto já tinha sido postada: o cartão veio preenchido' : `${copiados} fotos já tinham sido postadas: os cartões vieram preenchidos`}.` : '';
+  if (ok) toast(`${ok} ${ok === 1 ? 'arquivo entrou' : 'arquivos entraram'} na fila.${repetidas}`);
 });
 
 // ---------------------------------------------------------------------------

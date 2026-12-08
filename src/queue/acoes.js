@@ -16,7 +16,20 @@ export function tipoPelaExtensao(nome) {
   return { ext, tipo: TIPOS[ext] ?? null };
 }
 
-export function criarAcoes({ posts, stores, armazenamento, publicador, gerarDerivados = null, log = null, agora = () => Date.now() }) {
+const cartaoPreenchido = (d) => Boolean(d && (String(d.nome ?? '').trim() || String(d.preco ?? '').trim() || d.cores?.length || d.tams?.length));
+
+export function criarAcoes({
+  posts,
+  stores,
+  armazenamento,
+  publicador,
+  gerarDerivados = null,
+  impressaoDigital = null, // (caminho) => hash; usado para posts antigos sem impressão digital
+  distanciaFotos = null,
+  mesmaFotoAte = 8,
+  log = null,
+  agora = () => Date.now(),
+}) {
   function validarHorario(agendadoPara) {
     if (!agendadoPara) return;
     const t = Date.parse(agendadoPara);
@@ -45,15 +58,51 @@ export function criarAcoes({ posts, stores, armazenamento, publicador, gerarDeri
     /** Recebe uma foto/vídeo do envio em lote: vira rascunho com miniatura e prévia. */
     async receber({ storeId, origem, nomeArquivo }) {
       const post = this.criar({ storeId, origem, nomeArquivo, status: 'rascunho' });
+      let hash = null;
       if (gerarDerivados) {
         try {
-          await gerarDerivados(armazenamento.absoluto(post.arquivo_original), post.tipo_midia);
+          hash = (await gerarDerivados(armazenamento.absoluto(post.arquivo_original), post.tipo_midia))?.hash ?? null;
         } catch (e) {
           // Sem miniatura a página usa o original; não impede o envio.
           log?.warn('não gerei a miniatura', { post: post.id, erro: e.message });
         }
       }
-      return post;
+      if (hash) {
+        posts.salvarFotoHash(post.id, hash);
+        const anterior = await this.fotoIgual(storeId, post.id, hash);
+        if (anterior) {
+          // Mesma foto de um story anterior: o cartão já vem preenchido (a funcionária confere).
+          posts.salvarCartao(storeId, post.id, anterior.dados_cartao);
+          posts.marcarCopiado(post.id, anterior.id);
+          log?.info('foto repetida: cartão copiado', { post: post.id, de: anterior.id });
+        }
+      }
+      return posts.porId(storeId, post.id);
+    },
+
+    /** O post mais recente da loja com a mesma foto e cartão preenchido, ou null. */
+    async fotoIgual(storeId, excetoId, hash) {
+      if (!distanciaFotos) return null;
+      if (impressaoDigital) {
+        // Posts de antes desta função: calcula a impressão digital uma vez, pela prévia.
+        for (const p of posts.semFotoHash(storeId)) {
+          if (p.id === excetoId) continue;
+          const prev = `${p.arquivo_original}.prev.jpg`;
+          const arq = armazenamento.existe(prev) ? prev : p.tipo_midia === 'image' && armazenamento.existe(p.arquivo_original) ? p.arquivo_original : null;
+          let h = '';
+          try {
+            if (arq) h = await impressaoDigital(armazenamento.absoluto(arq));
+          } catch {
+            /* arquivo ilegível: marca como tentado */
+          }
+          posts.salvarFotoHash(p.id, h);
+        }
+      }
+      return (
+        posts
+          .comFotoHash(storeId, excetoId)
+          .find((p) => p.foto_hash && cartaoPreenchido(p.dados_cartao) && distanciaFotos(p.foto_hash, hash) <= mesmaFotoAte) ?? null
+      );
     },
 
     salvarCartao(storeId, id, dadosCartao) {

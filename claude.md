@@ -19,6 +19,7 @@ Decisões tomadas (dezembro de 2026; valem por cima do resto deste arquivo)
 - Fluxo da página: as funcionárias enviam várias fotos e vídeos de uma vez para uma fila da loja (posts com status rascunho); depois preenchem o cartão de um por um e escolhem Postar agora, Agendar ou Baixar story (o servidor gera o JPG/MP4 final).
 - Cores da peça lidas da foto pelo Claude Haiku 5.5 (src/ia/cores.js, SDK @anthropic-ai/sdk, ANTHROPIC_API_KEY). A IA só sugere; a funcionária confere, porque as respostas automáticas do Direct usam essas cores. O custo (centavos por loja por mês) entra na mensalidade cobrada das lojas.
 - Respostas automáticas no Direct (antes fora do escopo): o servidor consulta a caixa de entrada do Zernio a cada 30 s (polling, sem webhook) e responde perguntas de tamanho, cor e preço com os dados do cartão do story respondido (storyReply.storyId = posts.ig_media_id). Sem IA, por regras: se não entender, não responde. Para ao ver mensagem da equipe na conversa. Modo por loja: desligado (padrão), ensaio ou ligado (npm run direct).
+- Foto repetida: cada mídia enviada ganha uma impressão digital (dHash de 64 bits, posts.foto_hash). Se bater com um post anterior da loja (até 8 bits de diferença) que tenha cartão preenchido, o rascunho já vem com o mesmo cartão (posts.copiado_de) e a página avisa para conferir.
 - Estilo: ESM, Node 22+, Express 5, testes com node --test, nomes em português.
 
 Objetivo do MVP

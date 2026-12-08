@@ -15,7 +15,7 @@ import { criarArmazenamentoLocal } from '../src/storage/local.js';
 import { criarAcoes } from '../src/queue/acoes.js';
 import { criarRotasApi, nomeDoArquivo } from '../src/http/rotas.js';
 import { criarSessoes, criarLimiteLogin } from '../src/http/sessao.js';
-import { gerarDerivados } from '../src/render/miniatura.js';
+import { gerarDerivados, impressaoDigital, distanciaFotos } from '../src/render/miniatura.js';
 import { criarLimiteIA } from '../src/ia/cores.js';
 
 let ctx;
@@ -32,7 +32,7 @@ before(async () => {
   const loja = stores.criar({ slug: 'rose', nome: 'Rose Confecções', pin: '1234' });
   stores.salvarConexaoInstagram(loja.id, { publicador: 'zernio', zernioAccountId: 'acc1', igUsername: 'rose' });
   const outra = stores.criar({ slug: 'outra', nome: 'Outra Loja', pin: '9999' });
-  const acoes = criarAcoes({ posts, stores, armazenamento, publicador: () => ({}), gerarDerivados });
+  const acoes = criarAcoes({ posts, stores, armazenamento, publicador: () => ({}), gerarDerivados, impressaoDigital, distanciaFotos });
 
   const app = express();
   app.set('trust proxy', true);
@@ -232,4 +232,42 @@ test('loja sem Instagram conectado não posta, mas pode baixar', async () => {
 test('nome do arquivo baixado', () => {
   assert.equal(nomeDoArquivo('Vestido Midi com Bojo!', 'jpg'), 'story-vestido-midi-com-bojo.jpg');
   assert.equal(nomeDoArquivo('', 'mp4'), 'story-peca.mp4');
+});
+
+// Foto com desenho (gradiente + listras), para a impressão digital ter o que comparar.
+async function fotoDesenhada(variante) {
+  const w = 600, h = 800;
+  const px = Buffer.alloc(w * h * 3);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const [mx, my] = variante === 'a' ? [37, 91] : [113, 29];
+      const v = (Math.floor(x / 67) * mx + Math.floor(y / 100) * my) % 256;
+      px.fill(v, (y * w + x) * 3, (y * w + x) * 3 + 3);
+    }
+  return sharp(px, { raw: { width: w, height: h, channels: 3 } }).jpeg().toBuffer();
+}
+const enviarFoto = (buf, nome) => {
+  const fd = new FormData();
+  fd.append('arquivos', new Blob([buf], { type: 'image/jpeg' }), nome);
+  return chamar('POST', '/api/midias', { form: fd });
+};
+
+test('foto repetida: o cartão vem preenchido igual ao story anterior', async () => {
+  const a = await fotoDesenhada('a');
+  const primeira = (await enviarFoto(a, 'a.jpg')).json.criados[0];
+  assert.equal(primeira.copiado_de, null);
+  await chamar('PATCH', `/api/posts/${primeira.id}`, { corpo: { dados: { nome: 'Vestido azul', tams: ['M', 'G'], preco: '150', zoom: 1.4 } } });
+
+  // A mesma foto depois de passar pelo WhatsApp (menor e recomprimida)
+  const wpp = await sharp(a).resize(300).jpeg({ quality: 50 }).toBuffer();
+  const segunda = (await enviarFoto(wpp, 'wpp.jpg')).json.criados[0];
+  assert.equal(segunda.copiado_de, primeira.id);
+  assert.equal(segunda.dados.nome, 'Vestido azul');
+  assert.deepEqual(segunda.dados.tams, ['M', 'G']);
+  assert.equal(segunda.dados.zoom, 1.4);
+
+  // Foto diferente não copia nada
+  const outra = (await enviarFoto(await fotoDesenhada('b'), 'b.jpg')).json.criados[0];
+  assert.equal(outra.copiado_de, null);
+  assert.equal(outra.dados.nome ?? '', '');
 });

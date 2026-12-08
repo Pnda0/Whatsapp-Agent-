@@ -39,6 +39,7 @@ export function postPublico(p) {
     agendado_para: p.agendado_para,
     publicado_em: p.publicado_em,
     baixado_em: p.baixado_em ?? null,
+    copiado_de: p.copiado_de ?? null,
     erro: p.erro_msg,
     criado_em: p.criado_em,
   };

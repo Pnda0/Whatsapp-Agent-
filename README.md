@@ -110,6 +110,18 @@ Quando uma foto entra na fila, a página pede ao Claude Haiku 5.5 as cores da pe
 
   Mostra as cores de cada foto e o custo total.
 
+## Foto repetida
+
+Se a mesma foto voltar para a fila, o cartão já vem preenchido igual ao do story anterior: nome, cores, tamanhos, preço e posição. Vale também para a foto reenviada pelo WhatsApp, menor ou recomprimida. A página avisa "Esta foto já foi postada antes" para a funcionária conferir preço e tamanhos.
+
+Funciona sem IA e sem custo. Cada foto ganha uma impressão digital de 64 bits (dHash, em `posts.foto_hash`):
+- mesma foto: 0 a 6 bits diferentes;
+- fotos diferentes, mesmo da mesma arara: 18 bits ou mais;
+- o limite é 8;
+- imagens lisas, de uma cor só, nunca contam como repetidas.
+
+Uma foto *nova* da mesma peça não é reconhecida: para isso seria preciso comparar com IA.
+
 ## Respostas automáticas no Direct
 
 Quando uma cliente responde um story com uma pergunta simples ("tem G?", "tem vermelho?", "quanto?"), o robô responde sozinho com os dados do cartão daquele story:

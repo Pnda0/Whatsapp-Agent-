@@ -13,7 +13,7 @@ import { renderizarFoto } from './render/image.js';
 import { renderizarVideo } from './render/video.js';
 import { armazenamento } from './storage/index.js';
 import { criarAcoes } from './queue/acoes.js';
-import { gerarDerivados } from './render/miniatura.js';
+import { gerarDerivados, impressaoDigital, distanciaFotos, MESMA_FOTO_ATE } from './render/miniatura.js';
 import { criarRotasApi } from './http/rotas.js';
 import { criarSessoes, criarLimiteLogin } from './http/sessao.js';
 import { criarLeitorDeCores, criarLimiteIA } from './ia/cores.js';
@@ -40,7 +40,7 @@ export function criarApp(cfg = config()) {
     criarRotasApi({
       stores,
       posts,
-      acoes: criarAcoes({ posts, stores, armazenamento: arm, publicador, gerarDerivados, log }),
+      acoes: criarAcoes({ posts, stores, armazenamento: arm, publicador, gerarDerivados, impressaoDigital, distanciaFotos, mesmaFotoAte: MESMA_FOTO_ATE, log }),
       armazenamento: arm,
       sessoes: criarSessoes({ segredo: cfg.sessionSecret }),
       limiteLogin: criarLimiteLogin(),
