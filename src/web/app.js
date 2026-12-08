@@ -9,7 +9,8 @@ const vid = $('vid');
 
 const TIPOS = ['Novidade', 'Promoção', 'Últimas peças', 'Lançamento'];
 const PRESETS = [['Preto', '#1c1a17'], ['Branco', '#ffffff'], ['Bege', '#d9c4a3'], ['Marrom', '#7a4a2b'], ['Vinho', '#8c2f45'], ['Vermelho', '#c42b2b'], ['Rosa', '#e89bb0'], ['Laranja', '#e07a2e'], ['Amarelo', '#f1dc7e'], ['Verde', '#1d8a4a'], ['Azul', '#2a5ca8'], ['Lilás', '#a78bc9'], ['Cinza', '#a9adb3'], ['Estampado', '#c9a46a']];
-const TAMS = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'Único'];
+// G1, G2 e G3 são plus size (vêm depois do XG).
+const TAMS = ['PP', 'P', 'M', 'G', 'GG', 'XG', 'G1', 'G2', 'G3', 'Único'];
 const ACCS = [['Dourado', '#8a6420'], ['Preto', '#1c1a17'], ['Vinho', '#7d2638'], ['Verde', '#1d6b45']];
 // Campos que passam de uma peça para a próxima (a funcionária não precisa repetir).
 const FIXOS = ['tipo', 'pag', 'lado', 'formato', 'acc', 'esc', 'som'];
