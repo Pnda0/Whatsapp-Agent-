@@ -16,8 +16,10 @@ import { criarAcoes } from '../src/queue/acoes.js';
 import { criarRotasApi, nomeDoArquivo } from '../src/http/rotas.js';
 import { criarSessoes, criarLimiteLogin } from '../src/http/sessao.js';
 import { gerarDerivados } from '../src/render/miniatura.js';
+import { criarLimiteIA } from '../src/ia/cores.js';
 
 let ctx;
+const lidas = [];
 
 before(async () => {
   const db = new Database(':memory:');
@@ -45,6 +47,13 @@ before(async () => {
       renderizarVideo: async () => {
         throw new Error('sem vídeo no teste');
       },
+      leitorDeCores: {
+        async lerCores(caminho) {
+          lidas.push(caminho);
+          return { cores: [{ n: 'Vermelho', c: '#c42b2b' }], uso: {} };
+        },
+      },
+      limiteIA: criarLimiteIA({ porDia: 2 }),
       raiz: pasta,
       pastaTemp: path.join(pasta, 'tmp'),
     }),
@@ -134,6 +143,20 @@ test('envio em lote vira rascunho com miniatura e prévia', async () => {
 
   // Rascunhos não aparecem na lista de posts
   assert.equal((await chamar('GET', '/api/posts')).json.posts.length, 0);
+});
+
+test('cores pela IA: lê da prévia, respeita o limite e a loja da sessão', async () => {
+  assert.equal((await chamar('GET', '/api/me')).json.ia.cores, true);
+  const [p] = (await chamar('GET', '/api/rascunhos')).json.rascunhos;
+  const r = await chamar('POST', `/api/posts/${p.id}/cores`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.cores, [{ n: 'Vermelho', c: '#c42b2b' }]);
+  assert.match(lidas.at(-1), /\.prev\.jpg$/);
+
+  assert.equal((await chamar('POST', `/api/posts/${p.id}/cores`)).status, 200);
+  const limite = await chamar('POST', `/api/posts/${p.id}/cores`);
+  assert.equal(limite.status, 429);
+  assert.match(limite.json.erro, /limite/);
 });
 
 test('formato não suportado é recusado com mensagem clara', async () => {

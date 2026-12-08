@@ -85,12 +85,78 @@ O modelo está em [.env.example](.env.example). O servidor não sobe se faltar a
 | Variável | Para quê |
 |---|---|
 | `PORT` | Porta HTTP (padrão 3000) |
+| `HOST` | Endereço onde o servidor escuta. No PC de casa use `127.0.0.1` (só o Tailscale Funnel chega nele). Vazio = todas as interfaces |
 | `PUBLIC_BASE_URL` | Endereço público em HTTPS do servidor (obrigatório em produção) |
 | `TOKEN_ENCRYPTION_KEY` | Chave AES-256 (32 bytes) que cifra os tokens do Instagram no banco |
 | `SESSION_SECRET` | Assina o cookie de sessão da página |
 | `DATABASE_PATH` | Arquivo SQLite (padrão `./data/app.db`) |
 | `TZ_LOJAS` | Fuso usado nos agendamentos (padrão `America/Maceio`). O banco guarda as datas em UTC. |
 | `ZERNIO_API_KEY` | Chave da API do Zernio (etapa 5). `META_APP_ID`/`META_APP_SECRET` ficam reservadas para a Graph API direta |
+| `ANTHROPIC_API_KEY` | Liga a leitura de cores da foto pela IA (Claude Haiku 5.5). Sem ela, o botão não aparece. `IA_CORES=0` desliga mesmo com a chave |
+| `IA_LIMITE_DIARIO` | Máximo de leituras de cor por loja por dia (padrão 300), para um erro não virar gasto |
+
+## Cores pela IA
+
+Quando uma foto entra na fila, a página pede ao Claude Haiku 5.5 as cores da peça e preenche o campo **Cores disponíveis**. A IA só sugere: aparece o aviso "Cores sugeridas pela IA. Confira e corrija se precisar." O botão **✨ Ler cores da foto** lê de novo.
+
+- **Leitura automática:** só acontece em peças ainda não preenchidas. Se a funcionária já escolheu cores, a IA não mexe.
+- **Custo:** cerca de US$ 0,0003 por foto. A foto vai reduzida a 1024 px, uns 1.000 tokens. Cada leitura aparece no log com os tokens usados.
+- **Chave:** crie uma em platform.claude.com, em *Settings → API keys*. Para testar neste PC sem chave, dá para usar `ant auth login` e `IA_CORES=1`.
+- **Teste com fotos reais sem abrir a página:**
+
+  ```bash
+  npm run cores -- "C:otos da loja"        # uma pasta ou várias fotos
+  ```
+
+  Mostra as cores de cada foto e o custo total.
+
+## Servidor em casa (Tailscale Funnel)
+
+O servidor roda num PC de casa que fica ligado. O [Tailscale Funnel](https://tailscale.com/kb/1223/funnel) dá a ele um endereço HTTPS fixo e grátis (`https://<nome-do-pc>.<sua-rede>.ts.net`), sem domínio e sem abrir porta no roteador. É por esse endereço que as funcionárias abrem a página no celular, de qualquer lugar.
+
+Os agendamentos ficam no Zernio, então os posts agendados saem mesmo com o PC desligado. A página e as respostas automáticas no Direct param.
+
+Faça tudo isto **no PC de casa** (Windows):
+
+1. **Instale** o Node.js 22 (LTS) e o Git. Clone o repositório e rode `npm install`.
+2. **Leve os dados** deste PC por pendrive ou cópia local, nunca pelo git nem por chat:
+   - `.env`
+   - `data/app.db`
+   - `assets/stores/`
+
+   O banco só abre com a mesma `TOKEN_ENCRYPTION_KEY`, por isso o `.env` vai junto.
+
+   Se preferir começar do zero, rode `npm run genkeys`, `npm run store:add` e `npm run zernio -- vincular <slug> <accountId>`.
+3. **Deixe um servidor só.** Depois de copiar, desligue o servidor deste PC. Se o mesmo banco rodar em dois lugares, os dois workers publicam a mesma fila.
+4. **Instale o Tailscale** (tailscale.com/download) e entre com a sua conta.
+   - No painel (login.tailscale.com/admin/machines), renomeie o PC para algo como `stories`. O nome aparece no endereço.
+   - Em *DNS*, troque o nome da rede por um "fun name", se quiser um endereço mais bonito.
+5. **Ligue o Funnel** num terminal:
+
+   ```powershell
+   tailscale funnel --bg 3000
+   ```
+
+   Na primeira vez ele mostra um link para liberar HTTPS e Funnel na sua rede. Abra, aprove e rode de novo. A configuração fica salva e volta sozinha depois de reiniciar. Para ver o endereço, rode `tailscale funnel status`. Para desligar, rode `tailscale funnel reset`.
+6. **Ajuste o `.env`:**
+
+   ```ini
+   NODE_ENV=production
+   HOST=127.0.0.1
+   PUBLIC_BASE_URL=https://stories.<sua-rede>.ts.net
+   ```
+
+7. **Faça o servidor subir com o Windows.** Abra o PowerShell como administrador e troque o caminho pelo da pasta do projeto. O log fica em `data\servidor.log`.
+
+   ```powershell
+   schtasks /create /tn "Stories" /sc onstart /ru SYSTEM /rl HIGHEST /tr "C:\caminho\do\projeto\scripts\iniciar-servidor.cmd"
+   schtasks /run /tn "Stories"
+   ```
+
+8. **Impeça o PC de dormir:** Configurações → Sistema → Energia → Suspender: *Nunca*.
+9. **Teste pelo celular no 4G** (fora do Wi-Fi de casa):
+   - abra o endereço e entre com o PIN;
+   - a página tem que abrir com o cadeado de HTTPS.
 
 ## Estrutura
 
@@ -101,6 +167,7 @@ src/
   db/                  conexão, migrations (SQL) e repositórios
   render/              layout.js (desenho compartilhado), card.js (PNG do cartão), image.js (foto → JPG), video.js (vídeo → MP4)
   lib/                 cifragem (AES-256-GCM, scrypt) e logger que esconde segredos
+  ia/                  cores da peça lidas da foto (Claude Haiku)
   http/                sessão por PIN (cookie assinado) e rotas /api da página
   web/                 página da funcionária (index.html, app.js, app.css)
 scripts/               store:add, genkeys, preview

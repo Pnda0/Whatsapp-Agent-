@@ -16,6 +16,7 @@ import { criarAcoes } from './queue/acoes.js';
 import { gerarDerivados } from './render/miniatura.js';
 import { criarRotasApi } from './http/rotas.js';
 import { criarSessoes, criarLimiteLogin } from './http/sessao.js';
+import { criarLeitorDeCores, criarLimiteIA } from './ia/cores.js';
 
 export function criarApp(cfg = config()) {
   const app = express();
@@ -42,6 +43,8 @@ export function criarApp(cfg = config()) {
       limiteLogin: criarLimiteLogin(),
       renderizarFoto,
       renderizarVideo,
+      leitorDeCores: cfg.iaCores ? criarLeitorDeCores({ log }) : null,
+      limiteIA: criarLimiteIA({ porDia: cfg.iaLimiteDiario }),
       raiz: cfg.root,
       timezone: cfg.timezone,
       pastaTemp: path.join(path.dirname(cfg.databasePath), 'tmp'),
@@ -83,8 +86,8 @@ function criarWorkerPadrao(cfg) {
 function iniciar() {
   const cfg = config();
   db(); // abre e migra
-  const server = criarApp(cfg).listen(cfg.port, () => {
-    log.info(`servidor no ar em http://localhost:${cfg.port}`, { publicBaseUrl: cfg.publicBaseUrl });
+  const server = criarApp(cfg).listen(cfg.port, cfg.host, () => {
+    log.info(`servidor no ar em http://${cfg.host ?? 'localhost'}:${cfg.port}`, { publicBaseUrl: cfg.publicBaseUrl });
   });
 
   const worker = criarWorkerPadrao(cfg);

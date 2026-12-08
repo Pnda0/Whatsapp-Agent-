@@ -17,6 +17,7 @@ Decisões tomadas (dezembro de 2026; valem por cima do resto deste arquivo)
 - Fuso dos agendamentos: America/Maceio. Datas em UTC no banco.
 - O layout do cartão segue o Gerador de Stories 2 (artifact), não as medidas da especificação abaixo: cartão de 600 px escalado por "Tamanho do texto" (0,8 a 1,6), cartão e chamada arrastáveis (pos/cpos), opção "Som do vídeo", CTA vazio por padrão. Dois formatos, como no gerador: "alto" ("Vertical", 420 px, mesmas fontes, tamanhos e preço empilhados, nome em até 4 linhas; padrão) e "largo" ("Horizontal", 600 px). O mesmo código de desenho (src/render/layout.js) roda no servidor e na prévia do navegador.
 - Fluxo da página: as funcionárias enviam várias fotos e vídeos de uma vez para uma fila da loja (posts com status rascunho); depois preenchem o cartão de um por um e escolhem Postar agora, Agendar ou Baixar story (o servidor gera o JPG/MP4 final).
+- Cores da peça lidas da foto pelo Claude Haiku 5.5 (src/ia/cores.js, SDK @anthropic-ai/sdk, ANTHROPIC_API_KEY). A IA só sugere; a funcionária confere, porque as respostas automáticas do Direct usam essas cores. O custo (centavos por loja por mês) entra na mensalidade cobrada das lojas.
 - Estilo: ESM, Node 22+, Express 5, testes com node --test, nomes em português.
 
 Objetivo do MVP

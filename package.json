@@ -18,9 +18,11 @@
     "preview": "node scripts/preview.js",
     "zernio": "node scripts/zernio.js",
     "post:add": "node scripts/post-add.js",
-    "post:list": "node scripts/post-list.js"
+    "post:list": "node scripts/post-list.js",
+    "cores": "node scripts/cores.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
     "@napi-rs/canvas": "^1.2.1",
     "better-sqlite3": "^13.2.0",
     "dotenv": "^18.0.10",

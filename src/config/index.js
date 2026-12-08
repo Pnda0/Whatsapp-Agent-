@@ -47,6 +47,8 @@ export function carregarConfig(env = process.env) {
     root: ROOT,
     producao,
     port,
+    // HOST=127.0.0.1 no PC de casa: só o próprio PC (e o Tailscale Funnel) chega no servidor.
+    host: env.HOST || undefined,
     publicBaseUrl,
     timezone: env.TZ_LOJAS || 'America/Maceio',
     // Instagram aceita 100 posts por conta em 24 h; deixamos folga.
@@ -56,6 +58,10 @@ export function carregarConfig(env = process.env) {
     databasePath: path.resolve(ROOT, env.DATABASE_PATH || './data/app.db'),
     // Publicação (usadas a partir da etapa 5; opcionais por enquanto)
     zernioApiKey: env.ZERNIO_API_KEY || null,
+    // Cores pela IA (Claude Haiku). Liga sozinho quando há ANTHROPIC_API_KEY; IA_CORES=0 desliga,
+    // IA_CORES=1 liga usando o login do `ant auth login`.
+    iaCores: env.IA_CORES ? env.IA_CORES !== '0' : Boolean(env.ANTHROPIC_API_KEY),
+    iaLimiteDiario: Number(env.IA_LIMITE_DIARIO || 300),
     metaAppId: env.META_APP_ID || null,
     metaAppSecret: env.META_APP_SECRET || null,
   });

@@ -18,6 +18,7 @@ const STATUS = { na_fila: 'Na fila', processando: 'Publicando…', agendado: 'Ag
 let LOJA = null;
 let TZ = 'America/Maceio';
 let LIMITES = { bytesPorArquivo: 300 * 1024 * 1024 };
+let IA = { cores: false };
 let DEF = null;
 let S = null; // cartão em edição
 let rascunhos = [];
@@ -207,6 +208,48 @@ $('posReset').onclick = () => { S.pos = null; S.cpos = null; upd(); };
 $('som').addEventListener('change', (e) => { S.som = e.target.checked; sync(); });
 $('reset').onclick = () => { S = { ...DEF, lado: S.lado, formato: S.formato, acc: S.acc, pag: S.pag, cta: S.cta, cores: [], tams: [] }; upd(); };
 $('form').addEventListener('submit', (e) => e.preventDefault());
+
+// ---------------------------------------------------------------------------
+// Cores pela IA: só sugestão. Lê sozinho quando a peça ainda não foi preenchida
+// e a funcionária confere (o robô do Direct responde com base nessas cores).
+// ---------------------------------------------------------------------------
+
+const ROTULO_LER = '✨ Ler cores da foto';
+const coresTentadas = new Set();
+let leituraCores = 0;
+
+function notaIa(texto = '', erro = false) {
+  $('notaIa').textContent = texto;
+  $('notaIa').classList.toggle('erro', erro);
+  $('notaIa').hidden = !texto;
+}
+
+async function lerCoresDaFoto({ auto = false } = {}) {
+  if (!IA.cores || !atual) return;
+  const id = atual.id;
+  coresTentadas.add(id);
+  const minha = ++leituraCores;
+  const btn = $('lerCores');
+  btn.disabled = true;
+  btn.textContent = 'Lendo as cores…';
+  try {
+    const { cores } = await api('POST', `/api/posts/${id}/cores`);
+    if (atual?.id !== id || minha !== leituraCores) return;
+    if (auto && S.cores.length) return; // a funcionária escolheu enquanto a IA lia
+    if (!cores.length) return notaIa('Não identifiquei as cores desta foto. Escolha abaixo.');
+    S.cores = cores.map((c) => ({ ...c }));
+    upd();
+    notaIa('Cores sugeridas pela IA. Confira e corrija se precisar.');
+  } catch (err) {
+    if (atual?.id === id && !auto) notaIa(err.message, true);
+  } finally {
+    if (minha === leituraCores) {
+      btn.disabled = false;
+      btn.textContent = ROTULO_LER;
+    }
+  }
+}
+$('lerCores').onclick = () => lerCoresDaFoto();
 
 // Salvamento automático do cartão do rascunho (outra funcionária pode continuar de outro celular).
 let timerSalvar = 0;
@@ -414,7 +457,10 @@ function renderFila() {
 async function selecionar(id) {
   if (atual && atual.id !== id) await salvarAgora(atual.id);
   atual = rascunhos.find((p) => p.id === id) ?? null;
+  const naoPreenchido = atual && (!atual.dados || !Object.keys(atual.dados).length);
   S = estadoDe(atual?.dados);
+  notaIa();
+  if (naoPreenchido && !coresTentadas.has(atual.id)) lerCoresDaFoto({ auto: true });
   $('out').replaceChildren();
   $('agenda').hidden = true;
   $('agendarBtn').setAttribute('aria-expanded', 'false');
@@ -769,6 +815,8 @@ async function iniciar() {
   LOJA = me.loja;
   TZ = me.timezone;
   LIMITES = me.limites;
+  IA = me.ia ?? IA;
+  $('lerCores').hidden = !IA.cores;
   DEF = { tipo: 'Novidade', nome: '', cores: [], tams: [], preco: '', antigo: '', pag: LOJA.pag || 'Pix ou dinheiro', chamada: '', cta: '', lado: 'dir', formato: 'alto', acc: LOJA.acc || '#8a6420', zoom: 1, px: 0, py: 0, som: true, esc: 1.2, pos: null, cpos: null };
   S = estadoDe(null);
   iniciais = iniciaisDe(LOJA.nome);

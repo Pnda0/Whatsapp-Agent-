@@ -53,6 +53,8 @@ export function criarRotasApi({
   limiteLogin,
   renderizarFoto,
   renderizarVideo,
+  leitorDeCores = null,
+  limiteIA = null,
   raiz,
   timezone = 'America/Maceio',
   pastaTemp = path.join(os.tmpdir(), 'stories-envios'),
@@ -140,6 +142,7 @@ export function criarRotasApi({
       },
       timezone,
       limites: LIMITES_ENVIO,
+      ia: { cores: Boolean(leitorDeCores) },
     });
   });
 
@@ -187,6 +190,20 @@ export function criarRotasApi({
     if (!armazenamento.existe(rel) && tipo === 'prev' && post.tipo_midia === 'image') rel = post.arquivo_original;
     if (!armazenamento.existe(rel)) throw new ErroAcao('Arquivo não está mais disponível.', 404);
     res.sendFile(armazenamento.absoluto(rel), { maxAge: '1d', headers: { 'Cache-Control': 'private, max-age=86400' } });
+  });
+
+  // --- Cores pela IA (só sugestão; a funcionária confere) ----------------------
+
+  r.post('/posts/:id/cores', async (req, res) => {
+    const post = acharPost(req);
+    if (!leitorDeCores) throw new ErroAcao('A leitura de cores não está ligada neste servidor.', 409);
+    if (limiteIA && !limiteIA.usar(req.loja.id)) throw new ErroAcao('A loja chegou ao limite de leituras de cor de hoje.', 429);
+    // A prévia já vem girada e menor; vídeo usa o quadro extraído dela.
+    let rel = caminhoDerivado(post.arquivo_original, 'prev');
+    if (!armazenamento.existe(rel) && post.tipo_midia === 'image') rel = post.arquivo_original;
+    if (!armazenamento.existe(rel)) throw new ErroAcao('Arquivo não está mais disponível.', 404);
+    const { cores } = await leitorDeCores.lerCores(armazenamento.absoluto(rel));
+    res.json({ cores });
   });
 
   // --- Baixar story -------------------------------------------------------------
